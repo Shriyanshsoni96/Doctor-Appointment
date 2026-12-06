@@ -196,7 +196,7 @@ Terminal states: `COMPLETED`, `NO_SHOW`, `REJECTED`, `CANCELLED`, `EXPIRED`.
 | T4 | PENDING_PAYMENT | CANCELLED | Patient | Patient owns appointment | Nothing paid |
 | T5 | REQUESTED | CONFIRMED | Doctor | Doctor owns appointment; `now < startAt` | — |
 | T6 | REQUESTED | REJECTED | Doctor | Doctor owns appointment | **100 %** |
-| T7 | REQUESTED | CANCELLED | Patient | Patient owns appointment | D9 patient policy (*open question B3*) |
+| T7 | REQUESTED | CANCELLED | Patient | Patient owns appointment | **100 %** (doctor never accepted — decision B3) |
 | T8 | REQUESTED | EXPIRED | System | `startAt ≤ now` (doctor never answered) | **100 %** |
 | T9 | CONFIRMED | CANCELLED | Patient | Patient owns appointment | D9: ≥ 24 h before start **100 %**; < 24 h **50 %**; after start **0 %** |
 | T10 | CONFIRMED | CANCELLED | Doctor | Doctor owns appointment; `now < endAt` | **100 %** |
@@ -207,7 +207,8 @@ Terminal states: `COMPLETED`, `NO_SHOW`, `REJECTED`, `CANCELLED`, `EXPIRED`.
 - Any other transition → `409 INVALID_STATE_TRANSITION`.
 - The refund percentage is computed **by the backend** from **server time when the request is processed**. For an offline cancel queued on mobile, that is the time the request reaches the server, not when the user tapped. The app warns about this.
 - Refund amount = `floor(amountPaise × percent / 100)`. A 0 % result creates no refund record.
-- The rules live in one pure function, `appointmentStateMachine.ts`, with unit tests for every row. The API returns `allowedActions` from it so clients never re-implement it.
+- Refund percentages are implemented and tested in `backend/src/domain/refund-policy.ts` (`quoteCancellationRefund`). Boundaries: exactly 24 h before start → 100 %; exactly at start → 0 %.
+- Transition rules live in one pure function, `appointment-state-machine.ts` (Phase 3), with unit tests for every row. The API returns `allowedActions` from it so clients never re-implement it.
 
 ### 6.2 Transactions (TransactWriteItems)
 

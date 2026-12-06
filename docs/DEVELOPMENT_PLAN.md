@@ -41,7 +41,7 @@ Searched the whole workspace: the root `Architecture.md` is **not referenced by 
 | D6 | Rate limiting | **API Gateway throttling**; WAF optional later | Per-user limits via business guards |
 | D7 | Encryption | **AWS-managed defaults**; S3 private with **SSE-S3** | — |
 | D8 | Admin & medical records | **Metadata only; never PDF or prescription contents** | Report title/file name also hidden (may contain medical info); prescription metadata = ids, status, dates (B5) |
-| D9 | Refund policy | Patient: ≥ 24 h **100 %**, < 24 h **50 %**, after start **0 %**; Doctor cancel/reject **100 %**; server-side only | Admin & system cancellations 100 %; see question B3 |
+| D9 | Refund policy | Patient: ≥ 24 h **100 %**, < 24 h **50 %**, after start **0 %**; Doctor cancel/reject **100 %**; server-side only | Admin & system cancellations 100 %; patient cancel of REQUESTED 100 % (B3); before payment: no refund. Implemented in `backend/src/domain/refund-policy.ts` |
 | D10 | Razorpay mobile | **WebView with checkout.js** | ✅ Verified: Razorpay's FAQ states the RN plugin does not work in Expo (no native code) and recommends a web view. Signature + webhook verification on backend. |
 | D11 | Web hosting | **AWS Amplify Hosting** | — |
 | D12 | APK | **EAS preview build** | Needs Expo account |
@@ -57,7 +57,7 @@ Sources for D2/D5/D10 verification: AWS Cognito developer guide (feature plans; 
 |---|---|---|---|
 | B1 | **SES sandbox** — Cognito sign-up/OTP emails reach only SES-verified addresses | Phase 1 testing; public demo | Verify each test email in SES for development; request SES production access ~1 week before the evaluation (AWS reviews the request, usually within a day) |
 | B2 | **Accounts & credentials**: AWS account + CLI profile name; Razorpay test account; SES sender email/domain; Expo account | Phase 1 (AWS, SES), Phase 4 (Razorpay), Phase 9 (Expo) | You enter secrets yourself (Secrets Manager / local env) — never in chat or Git |
-| B3 | **Patient cancelling a REQUESTED appointment** (paid, doctor hasn't accepted yet): apply D9 time rules, or always 100 %? | Phase 3 | **100 %** (the booking was never confirmed); currently documented as "D9 rules" pending your answer |
+| B3 | ~~Patient cancelling a REQUESTED appointment~~ | — | ✅ **Resolved:** always **100 %** (the doctor never accepted). Encoded and tested in `refund-policy.ts` |
 | B4 | ~~Booking lead time~~ | — | ✅ **Resolved:** `BOOKING_LEAD_MINUTES = 60` (approved) |
 | B5 | ~~Admin access to prescription content~~ | — | ✅ **Resolved:** admin sees prescription **metadata only** (approved) |
 | B6 | **System tools** to install: AWS CLI v2, AWS SAM CLI, (optional) Docker Desktop | Phase 1 | Approve installs; without Docker, integration tests use mocks and the booking-race test runs against the `dev` table |
@@ -88,7 +88,7 @@ Scope follows the approved 14-step Phase 0 instruction list:
 6. `backend` structure: handler wrapper, error handling, zod validation, auth context + role authorization, idempotency-key parsing, clock, ULID, signed cursor, config loader.
 7. Next.js and Expo scaffolds (placeholder screens only) with their test frameworks.
 8. Postman collection skeleton, `.env.example` files, README, GitHub Actions (lint, typecheck, test).
-- **Moved to the start of Phase 3:** `appointmentStateMachine` and `refundPolicy` (they belong to the appointment system, which Phase 0 must not implement; B3 also affects them).
+- **Moved to the start of Phase 3:** `appointmentStateMachine` (it belongs to the appointment system, which Phase 0 must not implement). `refundPolicy` was implemented after Phase 0 approval to encode decision B3 (pure function + boundary tests).
 - **Done when:** `npm run lint`, `npm run typecheck`, `npm test` pass at the root and in `frontend-mobile`.
 
 ### Phase 1 — Infra + auth + account
@@ -216,4 +216,4 @@ AWS CLI v2, AWS SAM CLI, Docker Desktop (optional).
 Coverage target: ≥ 80 % lines on `backend/src/domain`; 100 % of state-machine transitions and refund boundaries.
 
 ## 7. What we implement first
-**Phase 0** after your approval of: this plan, the package list (§5), and answers to B3–B5 (B3/B5 can wait until Phases 3/6 but affect the state-machine tests written in Phase 0, so B3 is best answered now). Please also resolve B7 (OneDrive) before the first `npm install`.
+✅ **Phase 0 approved** (2026-12-06). B3–B5 resolved. Next: pre-Phase-1 checks (B7 repo move, B6 tool installs, B1/B2 accounts), then **Phase 1** after approval.

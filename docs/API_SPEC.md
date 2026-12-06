@@ -155,10 +155,10 @@ Errors: `409 SLOT_UNAVAILABLE`; `422 BUSINESS_RULE_VIOLATION` (slot in the past 
 `GET /appointments/{id}/cancellation-quote` → 
 ```ts
 { data: { allowed: boolean, newStatus: "CANCELLED", refundPercent: 0|50|100, refundPaise: number,
-          rule: "PATIENT_24H_PLUS"|"PATIENT_UNDER_24H"|"PATIENT_AFTER_START"|"DOCTOR"|"ADMIN"|"UNPAID",
+          rule: "UNPAID"|"NOT_ACCEPTED"|"PATIENT_24H_PLUS"|"PATIENT_UNDER_24H"|"PATIENT_AFTER_START"|"DOCTOR"|"ADMIN",
           computedAt: ISODateTime } }
 ```
-The quote is informational; the actual refund is recomputed when `cancel` is processed.
+The quote is informational; the actual refund is recomputed when `cancel` is processed. `NOT_ACCEPTED` = patient cancels a paid REQUESTED appointment → 100 % (decision B3). Rule codes: `REFUND_RULES` in `@medicare/shared`.
 
 Action bodies:
 ```ts

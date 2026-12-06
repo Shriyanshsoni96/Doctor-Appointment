@@ -53,7 +53,7 @@ A user has exactly **one** role. Roles are Cognito groups and are enforced in th
 | PAT-2 | View a doctor's profile and available slots for a date range | Only future, AVAILABLE slots shown; max range 30 days |
 | PAT-3 | Book a slot | Slot is held for 10 minutes while paying; two patients can never book the same slot |
 | PAT-4 | Pay for the booking via Razorpay (test mode) | Success → appointment REQUESTED; failure → can retry while hold is valid; hold expiry releases slot |
-| PAT-5 | Cancel an appointment | Refund amount shown before confirming (server-computed). Policy D9: ≥ 24 h before start 100 %, < 24 h 50 %, after start 0 %. Future slot released. Offline cancels are refunded by the time they reach the server |
+| PAT-5 | Cancel an appointment | Refund amount shown before confirming (server-computed). Policy D9 (confirmed appointments): ≥ 24 h before start 100 %, < 24 h 50 %, after start 0 %. Not yet accepted by the doctor (REQUESTED): 100 % (B3). Not yet paid: nothing to refund. Future slot released. Offline cancels are refunded by the time they reach the server |
 | PAT-6 | View appointment list (upcoming/past, filter by status) and details | Real-time status changes visible without refresh |
 | PAT-7 | Upload medical report (PDF ≤ 5 MB) | Non-PDF or >5 MB rejected server-side; file stored in private S3 |
 | PAT-8 | Share/unshare a report with a specific appointment's doctor | Doctor loses access immediately on unshare |
@@ -114,7 +114,7 @@ Main path: **PENDING_PAYMENT → REQUESTED → CONFIRMED → COMPLETED**
        payment verified
                      ▼
             ┌──────────────────┐  doctor rejects                 ─► REJECTED  (100 %)
-            │    REQUESTED     │  patient cancels                ─► CANCELLED (see open question B3)
+            │    REQUESTED     │  patient cancels                ─► CANCELLED (100 %, decision B3)
             └────────┬─────────┘  admin cancels                  ─► CANCELLED (100 %)
        doctor accepts│            doctor never answers by start  ─► EXPIRED   (100 %)
                      ▼

@@ -50,6 +50,18 @@ export const PAYMENT_STATUSES = [
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+/** Why a cancellation got its refund percentage (cancellation quote + Refund records). Rules: backend only. */
+export const REFUND_RULES = [
+  'UNPAID',
+  'NOT_ACCEPTED',
+  'PATIENT_24H_PLUS',
+  'PATIENT_UNDER_24H',
+  'PATIENT_AFTER_START',
+  'DOCTOR',
+  'ADMIN',
+] as const;
+export type RefundRule = (typeof REFUND_RULES)[number];
+
 export const REFUND_STATUSES = ['PENDING', 'PROCESSED', 'FAILED'] as const;
 export type RefundStatus = (typeof REFUND_STATUSES)[number];
 

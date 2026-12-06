@@ -6,4 +6,5 @@
 - Receives plain objects and repository interfaces; returns results or throws `AppError`.
 - The most heavily tested layer (coverage target ≥ 80 % lines, 100 % of state transitions).
 
-Planned modules: `appointment-state-machine.ts`, `refund-policy.ts` (Phase 3), `slot-generation.ts` (Phase 2), …
+Implemented: `refund-policy.ts` (D9 + B3 refund percentages).
+Planned: `appointment-state-machine.ts` (Phase 3), `slot-generation.ts` (Phase 2), …
