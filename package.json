@@ -5,16 +5,17 @@
   "description": "MEDICARE — Doctor Appointment & Medical Report Management SaaS (monorepo root)",
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.22.2"
   },
   "workspaces": [
     "packages/shared",
-    "backend"
+    "backend",
+    "frontend-web"
   ],
   "scripts": {
     "postinstall": "npm run build -w @medicare/shared",
     "build:shared": "npm run build -w @medicare/shared",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint . --max-warnings=0 && npm run lint -w @medicare/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces --if-present",
