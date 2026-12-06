@@ -22,5 +22,14 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
+    // Placeholder public config: Amplify initialises, but tests never reach Cognito or the
+    // API (requests to them are intercepted in the specs). No real endpoints, no secrets.
+    env: {
+      NEXT_PUBLIC_API_URL: 'https://api.e2e.invalid/dev',
+      NEXT_PUBLIC_WS_URL: 'wss://ws.e2e.invalid/dev',
+      NEXT_PUBLIC_AWS_REGION: 'ap-south-1',
+      NEXT_PUBLIC_USER_POOL_ID: 'ap-south-1_E2eTest01',
+      NEXT_PUBLIC_USER_POOL_CLIENT_ID: 'e2eclientid',
+    },
   },
 });

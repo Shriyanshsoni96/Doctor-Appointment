@@ -1,11 +1,19 @@
 import type { NextConfig } from 'next';
+import { buildCsp } from './src/lib/csp';
 
 /**
- * Baseline security headers for every route. A full Content-Security-Policy
- * (allowing checkout.razorpay.com and the Cognito/API origins) is added with
- * the payment and auth screens — see ARCHITECTURE.md §11.
+ * Security headers for every route (ARCHITECTURE §11–12). The CSP is derived from the
+ * public API/WebSocket/Cognito configuration; see src/lib/csp.ts for its scope and limits.
  */
+const csp = buildCsp({
+  apiUrl: process.env.NEXT_PUBLIC_API_URL,
+  wsUrl: process.env.NEXT_PUBLIC_WS_URL,
+  region: process.env.NEXT_PUBLIC_AWS_REGION ?? 'ap-south-1',
+  dev: process.env.NODE_ENV !== 'production',
+});
+
 const securityHeaders = [
+  { key: 'Content-Security-Policy', value: csp },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

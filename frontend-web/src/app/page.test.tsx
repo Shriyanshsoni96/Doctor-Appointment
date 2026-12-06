@@ -8,4 +8,13 @@ describe('Home page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'MEDICARE' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Supported roles' })).toBeInTheDocument();
   });
+
+  it('links to sign-in and patient sign-up', () => {
+    render(<Home />);
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+    expect(screen.getByRole('link', { name: 'Create a patient account' })).toHaveAttribute(
+      'href',
+      '/sign-up',
+    );
+  });
 });

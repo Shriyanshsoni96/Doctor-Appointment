@@ -14,7 +14,16 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/app/layout.tsx'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/test-utils/**',
+        'src/app/layout.tsx',
+        // Thin page/layout wrappers: covered by Playwright; their components have unit tests.
+        'src/app/**/page.tsx',
+        'src/app/**/layout.tsx',
+        // Module-level Amplify bootstrap; exercised by the production build + Playwright.
+        'src/components/AppProviders.tsx',
+      ],
       reporter: ['text', 'html', 'lcov'],
     },
   },
