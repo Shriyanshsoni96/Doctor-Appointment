@@ -1,0 +1,46 @@
+import { z } from 'zod';
+import { ACCOUNT_STATUSES, GENDERS, ROLES } from '../enums.js';
+import {
+  expectedVersionSchema,
+  isoDateSchema,
+  isoDateTimeSchema,
+  personNameSchema,
+  phoneSchema,
+  userIdSchema,
+} from './common.js';
+
+/** `PATCH /me` request body (API_SPEC §4.1). Unknown fields are rejected. */
+export const updateMeRequestSchema = z
+  .strictObject({
+    name: personNameSchema.optional(),
+    phone: phoneSchema.optional(),
+    dateOfBirth: isoDateSchema.optional(),
+    gender: z.enum(GENDERS).optional(),
+    expectedVersion: expectedVersionSchema,
+  })
+  .refine(
+    (body) =>
+      body.name !== undefined ||
+      body.phone !== undefined ||
+      body.dateOfBirth !== undefined ||
+      body.gender !== undefined,
+    { error: 'At least one field to update is required' },
+  );
+export type UpdateMeRequest = z.infer<typeof updateMeRequestSchema>;
+
+/** Private account DTO returned by `GET /me` (API_SPEC §4.1). */
+export const accountSchema = z.object({
+  id: userIdSchema,
+  role: z.enum(ROLES),
+  status: z.enum(ACCOUNT_STATUSES),
+  email: z.email(),
+  name: z.string(),
+  phone: z.string().optional(),
+  dateOfBirth: isoDateSchema.optional(),
+  gender: z.enum(GENDERS).optional(),
+  unreadNotifications: z.number().int().nonnegative(),
+  version: z.number().int().positive(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+});
+export type Account = z.infer<typeof accountSchema>;
