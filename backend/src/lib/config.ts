@@ -5,27 +5,35 @@ import { z } from 'zod';
  * Validated once at cold start so a misconfigured function fails fast.
  * Secrets are NOT configuration: they come from Secrets Manager (Phase 1+).
  */
-const envSchema = z.object({
-  STAGE: z.enum(['local', 'test', 'dev', 'demo']).default('local'),
-  AWS_REGION: z.string().min(1).default('ap-south-1'),
-  APP_VERSION: z.string().min(1).default('0.1.0'),
-  ALLOWED_ORIGINS: z
-    .string()
-    .default('http://localhost:3000')
-    .transform((value) =>
-      value
-        .split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean),
-    ),
-  COGNITO_USER_POOL_CLIENT_ID: z
-    .string()
-    .optional()
-    .transform((value) => (value ? value : undefined)),
-  BOOKING_LEAD_MINUTES: z.coerce.number().int().min(0).default(60),
-  HOLD_MINUTES: z.coerce.number().int().min(1).default(10),
-  MAX_BODY_BYTES: z.coerce.number().int().min(1024).max(1_048_576).default(65_536),
-});
+const DEPLOYED_STAGES = new Set(['dev', 'demo']);
+
+const envSchema = z
+  .object({
+    STAGE: z.enum(['local', 'test', 'dev', 'demo']).default('local'),
+    AWS_REGION: z.string().min(1).default('ap-south-1'),
+    APP_VERSION: z.string().min(1).default('0.1.0'),
+    ALLOWED_ORIGINS: z
+      .string()
+      .default('http://localhost:3000')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean),
+      ),
+    COGNITO_USER_POOL_CLIENT_ID: z
+      .string()
+      .optional()
+      .transform((value) => (value ? value : undefined)),
+    BOOKING_LEAD_MINUTES: z.coerce.number().int().min(0).default(60),
+    HOLD_MINUTES: z.coerce.number().int().min(1).default(10),
+    MAX_BODY_BYTES: z.coerce.number().int().min(1024).max(1_048_576).default(65_536),
+  })
+  // Deployed stages must verify the token audience; only local/test may run without it.
+  .refine((env) => !DEPLOYED_STAGES.has(env.STAGE) || env.COGNITO_USER_POOL_CLIENT_ID, {
+    path: ['COGNITO_USER_POOL_CLIENT_ID'],
+    error: 'Required in deployed stages',
+  });
 
 export interface AppConfig {
   stage: 'local' | 'test' | 'dev' | 'demo';

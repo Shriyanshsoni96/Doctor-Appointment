@@ -33,6 +33,18 @@ describe('loadConfig', () => {
     expect(config.bookingLeadMinutes).toBe(30);
   });
 
+  it.each(['dev', 'demo'])(
+    'requires COGNITO_USER_POOL_CLIENT_ID in the deployed %s stage (aud check must not be skipped)',
+    (STAGE) => {
+      expect(() => loadConfig({ STAGE })).toThrow(
+        /Invalid backend configuration: COGNITO_USER_POOL_CLIENT_ID/,
+      );
+      expect(() => loadConfig({ STAGE, COGNITO_USER_POOL_CLIENT_ID: '' })).toThrow(
+        /COGNITO_USER_POOL_CLIENT_ID/,
+      );
+    },
+  );
+
   it('fails fast on invalid configuration without echoing values', () => {
     expect(() => loadConfig({ STAGE: 'prod', HOLD_MINUTES: '0' })).toThrow(
       /Invalid backend configuration: STAGE, HOLD_MINUTES/,
