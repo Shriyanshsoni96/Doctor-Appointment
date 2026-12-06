@@ -234,6 +234,39 @@ describe('PATCH /me', () => {
 });
 
 describe('router', () => {
+  it('answers CORS preflight for an allowed origin without auth or database access', async () => {
+    const result = await handler(
+      apiEvent({
+        httpMethod: 'OPTIONS',
+        resource: '/me',
+        headers: { origin: 'http://localhost:3000' },
+      }),
+      lambdaContext,
+    );
+    expect(result.statusCode).toBe(204);
+    expect(result.headers).toMatchObject({
+      'Access-Control-Allow-Origin': 'http://localhost:3000',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key',
+      Vary: 'Origin',
+    });
+    expect(ddb.calls()).toHaveLength(0);
+  });
+
+  it('gives a disallowed origin no CORS permission', async () => {
+    const result = await handler(
+      apiEvent({
+        httpMethod: 'OPTIONS',
+        resource: '/me',
+        headers: { Origin: 'https://evil.example' },
+      }),
+      lambdaContext,
+    );
+    expect(result.statusCode).toBe(204);
+    expect(result.headers).not.toHaveProperty('Access-Control-Allow-Origin');
+    expect(result.headers).not.toHaveProperty('Access-Control-Allow-Methods');
+  });
+
   it('404 for a route this Lambda does not serve', async () => {
     const result = await handler(
       apiEvent({
