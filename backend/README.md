@@ -13,13 +13,16 @@ API Gateway (Cognito authorizer verifies JWT)
   → dto/                          allow-list response mapping
 ```
 
-| Folder                                                              | Purpose                                                                 |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `src/handlers/`                                                     | Lambda entry points (`health.ts` is the reference example)              |
-| `src/middleware/`                                                   | `handler`, `auth`, `rbac`, `validation`, `error-handler`, `idempotency` |
-| `src/lib/`                                                          | `app-error`, `config`, `clock`, `ids`, `cursor`, `http`, `logger`       |
-| `src/domain/`, `src/repositories/`, `src/dto/`, `src/integrations/` | Filled from Phase 1 onward (see READMEs)                                |
-| `test-utils/`                                                       | API Gateway event fixtures for tests                                    |
+| Folder                          | Purpose                                                                     |
+| ------------------------------- | --------------------------------------------------------------------------- |
+| `src/handlers/`                 | Lambda entry points: `health`, `users` (GET/PATCH /me), `post-confirmation` |
+| `src/middleware/`               | `handler`, `auth`, `rbac`, `validation`, `error-handler`, `idempotency`     |
+| `src/lib/`                      | `app-error`, `config`, `clock`, `ids`, `cursor`, `http`, `logger`           |
+| `src/domain/`                   | `account-service`, `refund-policy`                                          |
+| `src/repositories/`             | `keys` (only key builder), `account-repository`, `audit-feed`               |
+| `src/dto/`, `src/integrations/` | `account` DTO; Cognito adapter                                              |
+| `src/scripts/`                  | `seed-admin` (first admin; run by a developer with their AWS profile)       |
+| `test-utils/`                   | API Gateway event fixtures for tests                                        |
 
 ## Commands
 
@@ -27,6 +30,7 @@ API Gateway (Cognito authorizer verifies JWT)
 npm run typecheck -w @medicare/backend
 npm run test -w @medicare/backend
 npm run test:coverage -w @medicare/backend
+npm run build -w @medicare/backend      # bundles Lambdas + seed CLI into dist/
 ```
 
-Configuration: see `.env.example`. Infrastructure (SAM) arrives in Phase 1 under `infra/`.
+Configuration: see `.env.example`. Infrastructure: `infra/template.yaml`; deployment: `docs/DEPLOYMENT.md`.

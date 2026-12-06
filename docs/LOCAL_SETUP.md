@@ -45,6 +45,9 @@ aws --version
 sam --version
 ```
 
+**Installed 2026-12-06:** AWS CLI 2.43.3, SAM CLI 1.174.1. SAM CLI collects anonymous telemetry by
+default; opt out with `SAM_CLI_TELEMETRY=0` (user environment variable).
+
 SAM CLI ships its own Python; no separate Python install is needed. `sam build` for Node.js
 functions (esbuild) runs **without** Docker.
 

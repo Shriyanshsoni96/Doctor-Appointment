@@ -17,6 +17,7 @@
 | Idempotency | `Idempotency-Key: <uuid v4>` header **required** on endpoints marked 🔁 |
 | Optimistic locking | Mutations on versioned entities require `expectedVersion`; mismatch → `409 VERSION_CONFLICT` |
 | Request size | Max 64 KB body |
+| CORS | Browser origins are allow-listed per stage (`ALLOWED_ORIGINS`). `OPTIONS` preflight is answered by each Lambda's router (no auth): allowed origins get `Access-Control-Allow-*`, others get none. Errors produced by API Gateway itself (401, 403, 404 unknown route, 413, 429, 5xx) use the same `{ error }` body |
 | Roles | `A` ADMIN, `D` DOCTOR, `P` PATIENT. "own" = server-side ownership check |
 | Responses | Built from allow-list DTOs; fields not listed here are never returned |
 
@@ -91,6 +92,7 @@ GET /me → { data: { account: Account, doctorProfile?: DoctorProfile /* doctors
 ```
 `PATCH /me` body: `{ name?: string(2..80), phone?: E164, dateOfBirth?: date, gender?, expectedVersion: number }` → `200 { data: Account }`.
 Email changes are out of scope (Cognito attribute verification flow) — documented limitation.
+`doctorProfile` is returned from Phase 2, when `DOCTOR#/PUBLIC` items exist. A PATCH whose values equal the stored ones performs no write and returns the unchanged account (same `version`).
 
 ### 4.2 Doctors (public profile) & availability
 | Method | Path | Roles | Description |
@@ -333,6 +335,7 @@ All `/admin/*` routes: role A only.
 ```ts
 AuditLog = { id, at, actorId, actorRole, action /* e.g. APPOINTMENT_ACCEPTED, REPORT_DOWNLOADED */,
              entityType, entityId, changes?: { [field]: { from, to } } /* status/ids only, never medical text */,
+             fields?: string[] /* names of changed personal fields (e.g. ["phone"]) — never their values */,
              requestId, sourceIp }
 ```
 

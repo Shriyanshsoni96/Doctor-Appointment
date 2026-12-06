@@ -61,6 +61,7 @@ docs/               design documents
 - Test tools: Vitest (backend, shared, web units), React Testing Library (web components), Playwright (web E2E), Jest Expo + React Native Testing Library (mobile).
 - Mobile dependencies are added only with `npx expo install` so versions match the Expo SDK.
 - `frontend-mobile/src/app/` holds expo-router routes only — never put tests or helpers there.
+- New Lambda: add its entry to `FUNCTIONS` in `backend/scripts/bundle.mjs` and point its `CodeUri` at `../backend/dist/functions/<name>` in `infra/template.yaml`. Every route uses `createRouter` + `createHandler` (role list + account check).
 - Version pins: TypeScript `~6.0` and ESLint `9` (typescript-eslint / eslint-config-next do not support TS 7 or ESLint 10 yet). Do not upgrade without re-checking peer ranges.
 
 ## 5. Commands (available after Phase 0)
@@ -72,7 +73,9 @@ npm test                    # shared, backend, web
 npm run test -w @medicare/backend
 npm run dev -w @medicare/web
 cd frontend-mobile && npm install && npx expo start   # standalone Expo project
-sam build && sam deploy --config-env dev   # only with approval
+npm run build -w @medicare/backend          # esbuild bundles → backend/dist/functions/*
+cd infra && sam validate --lint && sam build
+sam deploy --config-env dev                 # only with explicit approval (docs/DEPLOYMENT.md)
 ```
 
 ## 6. Definition of done (per change)

@@ -116,7 +116,8 @@ API GW authorizer (JWT) → handler → middleware:
 | App client | `ALLOW_USER_AUTH`, `ALLOW_USER_SRP_AUTH`, `ALLOW_REFRESH_TOKEN_AUTH`; no client secret (public clients); first-factor options `PASSWORD`, `EMAIL_OTP`. |
 
 **Flows:**
-- **Patient sign-up:** email + password → Cognito emails a 6-digit code → confirm → the **PostConfirmation** trigger adds the user to `PATIENT` and creates `USER#/ACCOUNT` (idempotent).
+- **Patient sign-up:** email + password → Cognito emails a 6-digit code → confirm → the **PostConfirmation** trigger creates `USER#/ACCOUNT` and adds the user to `PATIENT` (idempotent; a re-run repairs a partial failure; never adds `PATIENT` to an existing non-patient account; ignores forgot-password confirmations).
+  - IAM trade-off: the trigger's `AdminAddUserToGroup` permission is scoped to `userpool/*` in this account and region, because referencing the pool ARN would create a circular template dependency (pool → trigger → pool).
 - **Sign-in:** password (SRP) **or** passwordless email OTP.
 - **Doctors:** created by an admin (`AdminCreateUser` invite + `AdminAddUserToGroup` + `ACCOUNT` and `DOCTOR#/PUBLIC` items in one transaction). Doctors use **both web and mobile**.
 - **Admins:** created by a seed script. Admins are web-only (D3).
@@ -310,7 +311,7 @@ Client                     Backend                                     Razorpay
 | Logging hygiene | Powertools logger with a redaction allow-list; IDs only; no request bodies, report titles, diagnoses, reasons, tokens or emails in logs |
 | Rate limiting (D6) | API Gateway stage + per-method throttles; Cognito built-in auth throttles; reserved concurrency on webhook; WAF optional later |
 | Input safety | zod schemas, 64 KB body cap, DynamoDB expression values (no string-built queries) |
-| Web | React escaping + CSP; bearer tokens (no cookies → no CSRF) |
+| Web | React escaping + CSP (`frontend-web/src/lib/csp.ts`: connect-src limited to API/WebSocket/Cognito; `script-src 'unsafe-inline'` until nonce-based CSP in Phase 10); bearer tokens (no cookies → no CSRF) |
 | Mobile | Tokens in `expo-secure-store`; SQLite holds no PDFs unless the user downloads one; downloads saved in app-private storage |
 | Secrets | Secrets Manager; `.env` git-ignored; `.env.example` committed with dummies |
 
@@ -335,7 +336,7 @@ Client                     Backend                                     Razorpay
 
 ## 15. Deployment and CI (D14)
 - `infra/template.yaml` (AWS SAM) defines all resources.
-- Build and deploy: `sam build` (esbuild) → `sam deploy --config-env dev`. **Manual deploys only, and only after approval.**
+- Build and deploy: `npm run build -w @medicare/backend` (esbuild bundles each Lambda, inlining `@medicare/shared`) → `sam validate --lint` → `sam build` → `sam deploy --config-env dev`. **Manual deploys only, and only after approval.** Step-by-step: `docs/DEPLOYMENT.md`.
 - **GitHub Actions** on push/PR runs lint, typecheck and unit tests for all workspaces, plus Playwright against a local web build with a mocked API. No automatic deployment.
 
 ## 16. Key trade-offs (for the evaluation)

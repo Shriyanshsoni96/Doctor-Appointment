@@ -6,7 +6,13 @@
   },
   "auth": {
     "type": "bearer",
-    "bearer": [{ "key": "token", "value": "{{idToken}}", "type": "string" }]
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{idToken}}",
+        "type": "string"
+      }
+    ]
   },
   "event": [
     {
@@ -38,9 +44,15 @@
         {
           "name": "GET /health",
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
-            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            }
           },
           "event": [
             {
@@ -55,73 +67,338 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "Me (Phase 1)",
-      "item": [
-        {
-          "name": "GET /me",
-          "request": {
-            "method": "GET",
-            "url": { "raw": "{{baseUrl}}/me", "host": ["{{baseUrl}}"], "path": ["me"] }
-          }
         },
         {
-          "name": "GET /me without token → 401",
-          "request": {
-            "auth": { "type": "noauth" },
-            "method": "GET",
-            "url": { "raw": "{{baseUrl}}/me", "host": ["{{baseUrl}}"], "path": ["me"] }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('status 401', () => pm.response.to.have.status(401));"]
-              }
-            }
-          ]
-        },
-        {
-          "name": "PATCH /me",
-          "request": {
-            "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Test Patient\",\n  \"expectedVersion\": 1\n}"
-            },
-            "url": { "raw": "{{baseUrl}}/me", "host": ["{{baseUrl}}"], "path": ["me"] }
-          }
-        },
-        {
-          "name": "PATCH /me with role field → 400",
-          "request": {
-            "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Test Patient\",\n  \"role\": \"ADMIN\",\n  \"expectedVersion\": 1\n}"
-            },
-            "url": { "raw": "{{baseUrl}}/me", "host": ["{{baseUrl}}"], "path": ["me"] }
-          },
+          "name": "Unknown route → 404",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 400 VALIDATION_ERROR', () => {",
+                  "pm.test('404 NOT_FOUND gateway response in the API error format', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/does-not-exist",
+              "host": ["{{baseUrl}}"],
+              "path": ["does-not-exist"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Me (Phase 1)",
+      "description": "Own private account (API_SPEC §4.1). Set {{idToken}} to a Cognito ID token first (see postman/README.md). Run in order: GET captures {{meVersion}}.",
+      "item": [
+        {
+          "name": "GET /me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with own account', () => pm.response.to.have.status(200));",
+                  "const account = pm.response.json().data.account;",
+                  "pm.test('allow-listed DTO: no internal keys', () => {",
+                  "  pm.expect(account).to.include.keys('id', 'role', 'status', 'email', 'name', 'version');",
+                  "  ['PK', 'SK', 'GSI1PK', 'GSI3PK', 'nameLower', 'entityType'].forEach((k) => pm.expect(account).to.not.have.property(k));",
+                  "});",
+                  "pm.collectionVariables.set('meVersion', account.version);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /me (expectedVersion from GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and version incremented (or unchanged if nothing differed)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const v = pm.response.json().data.version;",
+                  "  pm.expect(v).to.be.at.least(Number(pm.collectionVariables.get('meVersion')));",
+                  "  pm.collectionVariables.set('staleVersion', pm.collectionVariables.get('meVersion'));",
+                  "  pm.collectionVariables.set('meVersion', v);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gender\": \"UNDISCLOSED\",\n  \"expectedVersion\": {{meVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /me with stale version → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 VERSION_CONFLICT with server copy', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e.code).to.eql('VERSION_CONFLICT');",
+                  "  pm.expect(e.details.current).to.have.property('version');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gender\": \"OTHER\",\n  \"expectedVersion\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            },
+            "description": "expectedVersion 1 is stale once the account has been updated at least once."
+          }
+        },
+        {
+          "name": "PATCH /me with role field → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR (role is never user-editable)', () => {",
                   "  pm.response.to.have.status(400);",
                   "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
                   "});"
                 ]
               }
             }
-          ]
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\",\n  \"expectedVersion\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "PATCH /me with invalid phone → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 with field details', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.details[0].path).to.eql('phone');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"98123\",\n  \"expectedVersion\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "GET /me without token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHENTICATED from the Cognito authorizer', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "OPTIONS /me (CORS preflight, allowed origin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 with CORS headers for the allow-listed origin', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "  pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql('http://localhost:3000');",
+                  "  pm.expect(pm.response.headers.get('Access-Control-Allow-Headers')).to.include('Authorization');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "OPTIONS",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:3000"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "PATCH"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "OPTIONS /me from an unknown origin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('no CORS permission for other origins', () => {",
+                  "  pm.response.to.have.status(204);",
+                  "  pm.expect(pm.response.headers.has('Access-Control-Allow-Origin')).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "OPTIONS",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://evil.example"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
         }
       ]
     },
@@ -137,8 +414,14 @@
               "host": ["{{baseUrl}}"],
               "path": ["doctors"],
               "query": [
-                { "key": "specialty", "value": "cardiology" },
-                { "key": "limit", "value": "20" }
+                {
+                  "key": "specialty",
+                  "value": "cardiology"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
               ]
             }
           }
@@ -153,8 +436,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
             ],
             "body": {
               "mode": "raw",
@@ -169,11 +458,39 @@
         }
       ]
     },
-    { "name": "Payments (Phase 4)", "item": [] },
-    { "name": "Medical reports (Phase 5)", "item": [] },
-    { "name": "Prescriptions (Phase 6)", "item": [] },
-    { "name": "Notifications & sync (Phase 7/9)", "item": [] },
-    { "name": "Admin (Phase 8)", "item": [] }
+    {
+      "name": "Payments (Phase 4)",
+      "item": []
+    },
+    {
+      "name": "Medical reports (Phase 5)",
+      "item": []
+    },
+    {
+      "name": "Prescriptions (Phase 6)",
+      "item": []
+    },
+    {
+      "name": "Notifications & sync (Phase 7/9)",
+      "item": []
+    },
+    {
+      "name": "Admin (Phase 8)",
+      "item": []
+    }
   ],
-  "variable": [{ "key": "doctorId", "value": "" }]
+  "variable": [
+    {
+      "key": "doctorId",
+      "value": ""
+    },
+    {
+      "key": "meVersion",
+      "value": ""
+    },
+    {
+      "key": "staleVersion",
+      "value": ""
+    }
+  ]
 }

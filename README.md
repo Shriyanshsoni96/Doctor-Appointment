@@ -3,7 +3,7 @@
 Healthcare SaaS with a **Next.js web app** and an **Expo mobile app** sharing one AWS serverless backend
 (Cognito, API Gateway, Lambda, DynamoDB single-table, private S3, CloudWatch; deployed with AWS SAM in `ap-south-1`).
 
-> **Status: Phase 0 (foundation) complete.** No AWS resources exist yet. See `docs/DEVELOPMENT_PLAN.md`.
+> **Status: Phase 1 steps 1–7 complete** (auth, account, infrastructure as code). Not deployed yet — the first deploy needs approval (`docs/DEPLOYMENT.md`).
 
 ## Repository layout
 
@@ -12,9 +12,9 @@ packages/shared/   @medicare/shared  — types, enums, error codes, zod schemas,
 backend/           @medicare/backend — Lambda handlers, middleware, domain, repositories (Node.js 22)
 frontend-web/      @medicare/web     — Next.js 16 App Router (Patient, Doctor, Admin)
 frontend-mobile/   @medicare/mobile  — Expo SDK 58 + expo-router (Patient, Doctor) — standalone project
-infra/             AWS SAM templates (created in Phase 1)
+infra/             AWS SAM template + samconfig (deploy guide: docs/DEPLOYMENT.md)
 postman/           API collection + environment
-docs/              PRD, ARCHITECTURE (canonical), DATABASE, API_SPEC, DEVELOPMENT_PLAN
+docs/              PRD, ARCHITECTURE (canonical), DATABASE, API_SPEC, DEVELOPMENT_PLAN, LOCAL_SETUP, DEPLOYMENT
 instructions.md    Rules for AI coding agents
 ```
 

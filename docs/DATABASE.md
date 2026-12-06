@@ -133,6 +133,13 @@ DynamoDB can only query efficiently by key, so we start from the list of **acces
   "status": "AVAILABLE",            // PENDING_UPLOAD | AVAILABLE | REJECTED | DELETED
   "reportDate": "2026-11-28", "version": 2 }
 
+// Audit entry (entityType is the item type; the audited entity is targetType/targetId)
+{ "PK": "AUDIT#2026-12-06", "SK": "01JF1…", "entityType": "AUDIT", "id": "01JF1…",
+  "at": "2026-12-06T12:11:03.120Z", "actorId": "a9f2…", "actorRole": "PATIENT",
+  "action": "ACCOUNT_UPDATED", "targetType": "ACCOUNT", "targetId": "a9f2…",
+  "fields": ["phone"], "requestId": "…", "sourceIp": "…",
+  "GSI1PK": "ACTOR#a9f2…", "GSI1SK": "01JF1…", "GSI2PK": "ENTITY#ACCOUNT#a9f2…", "GSI2SK": "01JF1…" }
+
 // Change-feed entry
 { "PK": "FEED#a9f2…", "SK": "2026-12-06T12:11:03.120Z#01JEZ…", "entityType": "FEED",
   "changedType": "APPOINTMENT", "changedId": "01JEX…", "changedVersion": 2,
@@ -348,7 +355,9 @@ Filtered access patterns, and why that's acceptable:
 
 **Audit integrity:**
 - Audit items are written inside the business transaction, so a change can't happen without its audit record.
-- They are **append-only**: Lambda IAM roles get an explicit `Deny` on `UpdateItem`/`DeleteItem` where `dynamodb:LeadingKeys` matches `AUDIT#*`. This will be verified in Phase 1.
+- They are **append-only**: Lambda IAM roles get an explicit `Deny` on `UpdateItem`/`DeleteItem` where `dynamodb:LeadingKeys` matches `AUDIT#*` (in `infra/template.yaml`; to be verified on the first deploy, R2).
+- `PutItem` cannot be denied the same way (Lambdas must create audit items), so overwrites are prevented by the `attribute_not_exists(PK)` condition on every audit put, and PITR allows recovery. A separate audit-writer role would close this fully (recorded in DEVELOPMENT_PLAN R2).
+- Personal fields are recorded by **name only** (`fields: ["phone"]`), never their values.
 - No API edits or deletes audit entries.
 - PITR is enabled.
 - Audit entries contain IDs, actions and status values only, never medical content.

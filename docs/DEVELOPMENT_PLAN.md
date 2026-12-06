@@ -60,7 +60,7 @@ Sources for D2/D5/D10 verification: AWS Cognito developer guide (feature plans; 
 | B3 | ~~Patient cancelling a REQUESTED appointment~~ | — | ✅ **Resolved:** always **100 %** (the doctor never accepted). Encoded and tested in `refund-policy.ts` |
 | B4 | ~~Booking lead time~~ | — | ✅ **Resolved:** `BOOKING_LEAD_MINUTES = 60` (approved) |
 | B5 | ~~Admin access to prescription content~~ | — | ✅ **Resolved:** admin sees prescription **metadata only** (approved) |
-| B6 | **System tools** to install: AWS CLI v2, AWS SAM CLI, (optional) Docker Desktop | Phase 1 | Approve installs (exact commands: `LOCAL_SETUP.md §3`); Docker recommended to skip (8 GB RAM, no WSL 2) — booking-race test runs against the `dev` table |
+| B6 | ~~System tools~~ | — | ✅ **Resolved:** AWS CLI 2.43.3 and SAM CLI 1.174.1 installed; Docker skipped (booking-race test runs against the `dev` table) |
 | B7 | **Repo inside OneDrive** — `node_modules` syncing is slow and can corrupt installs | Phase 1 | Copied to `C:\dev\Doctor-Appointment` and fully verified (`LOCAL_SETUP.md §1`); retire the OneDrive copy after approval |
 | B8 | ~~GitHub remote~~ | — | ✅ **Resolved:** `origin` is configured |
 | B9 | Specialty & city seed lists; UI direction (colours/logo) | Phase 2 / Phase 1 UI | Defaults proposed if none given |
@@ -69,7 +69,7 @@ Sources for D2/D5/D10 verification: AWS Cognito developer guide (feature plans; 
 | # | Risk | Verify in | Fallback |
 |---|---|---|---|
 | R1 | Presigned **PUT** must sign `Content-Length` so S3 enforces the declared ≤ 5 MB size | Phase 5 (test with oversize body) | Finalizer already rejects > 5 MB; switch to presigned POST (`content-length-range`) |
-| R2 | IAM `Deny` with `dynamodb:LeadingKeys` on `AUDIT#*` inside `TransactWriteItems` | Phase 1 | Separate audit writer role / application-level guard + PITR |
+| R2 | IAM `Deny` with `dynamodb:LeadingKeys` on `AUDIT#*` inside `TransactWriteItems` | Phase 1 deploy (DEPLOYMENT.md §6 #9) | Policy is in the template. `PutItem` overwrite cannot be IAM-denied (puts are needed) → guarded by `attribute_not_exists` + PITR; separate audit-writer role if stricter integrity is required |
 | R3 | SES sandbox limits (verified recipients, low send quota) | Phase 1 | B1 |
 | R4 | ~~Different React versions required by Next.js and Expo in one npm workspace~~ | — | ✅ **Resolved in Phase 0:** confirmed (web React 19.3.1, Expo SDK 58 React 19.3.0). Mobile is a standalone project consuming `packages/shared` via `file:`; Metro resolves shared's deps from mobile `node_modules`; Android bundle export verified |
 | R5 | UPI / bank redirects inside Android WebView (`upi://`, `intent://` links) | Phase 9 | Intercept with `onShouldStartLoadWithRequest` → `Linking.openURL`; test with card/netbanking in test mode |
@@ -96,6 +96,8 @@ Scope follows the approved 14-step Phase 0 instruction list:
 - Endpoints: `/health`, `GET/PATCH /me`. Admin seed script.
 - Web: Next.js scaffold, auth screens (sign-up, code confirm, password and email-OTP sign-in, forgot password), role layouts, account page. React Testing Library + first Playwright test.
 - **Approval gate:** first `sam deploy` to `dev`.
+- **Status (2026-12-06):** steps 1–7 done and committed; **step 8 (first deploy) awaits approval.** Delivered: data layer (keys, account repository, audit + feed in every transaction), `users` Lambda (`GET/PATCH /me`) with router + CORS preflight, PostConfirmation trigger, `seed-admin` script, SAM template (`sam validate --lint` + `sam build` pass offline), esbuild bundling, web auth screens + role layouts + account page + CSP, Postman Me folder, `docs/DEPLOYMENT.md`.
+- **Carried into Phase 2:** when a DOCTOR changes their name via `PATCH /me`, the same transaction must update `DOCTOR#/PUBLIC` (DATABASE §3.1); `GET /me` adds `doctorProfile`.
 
 ### Phase 2 — Doctors & availability
 - Admin creates doctor (ACCOUNT + PUBLIC); doctor edits public profile, schedule, generates/blocks slots; patient searches/filters/paginates doctors and views slots.
@@ -140,6 +142,9 @@ Versions: latest compatible at install time, pinned in lockfiles. **All Expo/Rea
 | `packages/shared` | zod ^4.6.7 | — |
 | `backend` | zod, ulid ^3.0.2, @aws-lambda-powertools/logger ^2.37; dev @types/aws-lambda | AWS SDK clients, other Powertools utilities, aws-jwt-verify, razorpay: installed in the phase that first uses them |
 | `frontend-web` | next 16.5.0, react/react-dom 19.3.1, tailwindcss 4.3.3, eslint-config-next; dev vitest, @vitejs/plugin-react ^6.3, jsdom ^31, @testing-library/react ^16.3 (+ dom, jest-dom, user-event), @playwright/test ^1.65 | Amplify, TanStack Query, react-hook-form, recharts: added with the screens that use them (Phase 1+) |
+| Phase 1 — `backend` | @aws-sdk/client-dynamodb, @aws-sdk/lib-dynamodb, @aws-sdk/client-cognito-identity-provider ^3.1185; dev aws-sdk-client-mock ^4.1, esbuild ^0.28 | SAM's esbuild builder cannot resolve the `@medicare/shared` workspace package, so `backend/scripts/bundle.mjs` bundles each Lambda and the template points `CodeUri` at the output |
+| Phase 1 — `frontend-web` | aws-amplify ^6.22, @tanstack/react-query ^5.108, react-hook-form ^7.93, @hookform/resolvers ^7.0 (zod declared explicitly) | Peer ranges checked against React 19.3 and zod 4; `npm audit`: 0 vulnerabilities |
+| System tools (B6) | AWS CLI 2.43.3, AWS SAM CLI 1.174.1 via winget (installer hashes verified) | Docker skipped (8 GB RAM, no WSL 2) |
 | `frontend-mobile` | expo ~58.1 (RN 0.88.1, React 19.3.0), expo-router, react-native-screens, safe-area-context, expo-linking, expo-constants, react-dom 19.3.0, zod; dev jest-expo, jest ~30.5, @testing-library/react-native ^14.1 + test-renderer, eslint-config-expo, eslint 9 | `react-dom` must be pinned by `npx expo install` (npm otherwise picks 19.3.1 → peer conflict with RN's React 19.3.0). Remaining mobile packages added in Phase 9 |
 
 ### Root (dev tooling)
@@ -216,4 +221,5 @@ AWS CLI v2, AWS SAM CLI, Docker Desktop (optional).
 Coverage target: ≥ 80 % lines on `backend/src/domain`; 100 % of state-machine transitions and refund boundaries.
 
 ## 7. What we implement first
-✅ **Phase 0 approved** (2026-12-06). B3–B5 resolved. Next: pre-Phase-1 checks (B7 repo move, B6 tool installs, B1/B2 accounts), then **Phase 1** after approval.
+✅ **Phase 0 approved** (2026-12-06). B3–B6 resolved.
+🔄 **Phase 1:** steps 1–7 complete; **step 8 (first `sam deploy` to `dev`) waits for explicit approval** and needs B1 (SES sender + tester emails verified) and B2 (`medicare-dev` AWS profile). Procedure: `docs/DEPLOYMENT.md`.
