@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { AppError } from './app-error.js';
 import { fixedClock, systemClock } from './clock.js';
-import { loadConfig } from './config.js';
+import { getDataConfig, loadConfig, loadDataConfig } from './config.js';
 import { decodeCursor, encodeCursor } from './cursor.js';
 import { corsHeaders, getHeader, jsonResponse } from './http.js';
 import { newId } from './ids.js';
@@ -24,6 +24,7 @@ describe('loadConfig', () => {
   it('parses comma-separated origins and numbers', () => {
     const config = loadConfig({
       STAGE: 'dev',
+      TABLE_NAME: 'medicare-dev',
       ALLOWED_ORIGINS: 'https://a.example, https://b.example ,',
       COGNITO_USER_POOL_CLIENT_ID: 'abc123',
       BOOKING_LEAD_MINUTES: '30',
@@ -36,19 +37,46 @@ describe('loadConfig', () => {
   it.each(['dev', 'demo'])(
     'requires COGNITO_USER_POOL_CLIENT_ID in the deployed %s stage (aud check must not be skipped)',
     (STAGE) => {
-      expect(() => loadConfig({ STAGE })).toThrow(
-        /Invalid backend configuration: COGNITO_USER_POOL_CLIENT_ID/,
+      const TABLE_NAME = `medicare-${STAGE}`;
+      expect(() => loadConfig({ STAGE, TABLE_NAME })).toThrow(
+        /Invalid backend configuration: COGNITO_USER_POOL_CLIENT_ID$/,
       );
-      expect(() => loadConfig({ STAGE, COGNITO_USER_POOL_CLIENT_ID: '' })).toThrow(
+      expect(() => loadConfig({ STAGE, TABLE_NAME, COGNITO_USER_POOL_CLIENT_ID: '' })).toThrow(
         /COGNITO_USER_POOL_CLIENT_ID/,
       );
     },
   );
 
+  it('defaults the table name to medicare-{stage} outside deployed stages', () => {
+    expect(loadConfig({}).tableName).toBe('medicare-local');
+    expect(loadConfig({ STAGE: 'test' }).tableName).toBe('medicare-test');
+  });
+
+  it.each(['dev', 'demo'])('requires TABLE_NAME in the deployed %s stage', (STAGE) => {
+    expect(() => loadConfig({ STAGE, COGNITO_USER_POOL_CLIENT_ID: 'abc' })).toThrow(
+      /Invalid backend configuration: TABLE_NAME$/,
+    );
+    expect(() => loadDataConfig({ STAGE })).toThrow(/TABLE_NAME/);
+  });
+
   it('fails fast on invalid configuration without echoing values', () => {
     expect(() => loadConfig({ STAGE: 'prod', HOLD_MINUTES: '0' })).toThrow(
       /Invalid backend configuration: STAGE, HOLD_MINUTES/,
     );
+  });
+});
+
+describe('loadDataConfig', () => {
+  it('needs no HTTP settings (used by the Cognito trigger, which cannot know the client id)', () => {
+    expect(loadDataConfig({ STAGE: 'dev', TABLE_NAME: 'medicare-dev' })).toEqual({
+      stage: 'dev',
+      region: 'ap-south-1',
+      tableName: 'medicare-dev',
+    });
+  });
+
+  it('is cached per container', () => {
+    expect(getDataConfig()).toBe(getDataConfig());
   });
 });
 
