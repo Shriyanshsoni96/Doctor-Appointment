@@ -1,0 +1,63 @@
+# MEDICARE — Doctor Appointment & Medical Report Management
+
+Healthcare SaaS with a **Next.js web app** and an **Expo mobile app** sharing one AWS serverless backend
+(Cognito, API Gateway, Lambda, DynamoDB single-table, private S3, CloudWatch; deployed with AWS SAM in `ap-south-1`).
+
+> **Status: Phase 0 (foundation) complete.** No AWS resources exist yet. See `docs/DEVELOPMENT_PLAN.md`.
+
+## Repository layout
+
+```
+packages/shared/   @medicare/shared  — types, enums, error codes, zod schemas, API client (no business rules)
+backend/           @medicare/backend — Lambda handlers, middleware, domain, repositories (Node.js 22)
+frontend-web/      @medicare/web     — Next.js 16 App Router (Patient, Doctor, Admin)
+frontend-mobile/   @medicare/mobile  — Expo SDK 58 + expo-router (Patient, Doctor) — standalone project
+infra/             AWS SAM templates (created in Phase 1)
+postman/           API collection + environment
+docs/              PRD, ARCHITECTURE (canonical), DATABASE, API_SPEC, DEVELOPMENT_PLAN
+instructions.md    Rules for AI coding agents
+```
+
+`packages/shared`, `backend` and `frontend-web` are **npm workspaces** (one root lockfile).
+`frontend-mobile` has **its own lockfile** so Expo's pinned React version never conflicts with the web app.
+
+## Prerequisites
+
+- Node.js **22.22.2+** (see `.nvmrc`) and npm 10+
+- For the mobile app: the **Expo Go** app on an Android phone, or an Android emulator
+- Later phases: AWS CLI v2, AWS SAM CLI, an Expo account (EAS builds)
+
+## Getting started
+
+```bash
+# 1. Install the workspaces (this also builds packages/shared/dist)
+npm install
+
+# 2. Web app → http://localhost:3000
+npm run dev -w @medicare/web
+
+# 3. Mobile app (separate project)
+cd frontend-mobile
+npm install
+npx expo start          # scan the QR code with Expo Go, or press "a" for an Android emulator
+```
+
+After editing `packages/shared`, rebuild it with `npm run build:shared` (or `npm run dev -w @medicare/shared`
+to watch) so the web and mobile apps pick up the change.
+
+## Quality checks (same as CI)
+
+```bash
+npm run format:check
+npm run lint             # shared + backend (root config) and web (eslint-config-next)
+npm run typecheck
+npm run test:coverage    # Vitest: shared, backend, web — with coverage thresholds
+npx playwright install chromium && npm run test:e2e -w @medicare/web
+
+cd frontend-mobile && npm run lint && npm run typecheck && npm run test:coverage
+```
+
+## Configuration and secrets
+
+Each app has a `.env.example` with **placeholder, public-only** values. Real secrets (Razorpay keys, cursor
+signing key) live in AWS Secrets Manager and are never committed. `.env*` files are git-ignored.

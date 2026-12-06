@@ -71,7 +71,7 @@ Sources for D2/D5/D10 verification: AWS Cognito developer guide (feature plans; 
 | R1 | Presigned **PUT** must sign `Content-Length` so S3 enforces the declared ≤ 5 MB size | Phase 5 (test with oversize body) | Finalizer already rejects > 5 MB; switch to presigned POST (`content-length-range`) |
 | R2 | IAM `Deny` with `dynamodb:LeadingKeys` on `AUDIT#*` inside `TransactWriteItems` | Phase 1 | Separate audit writer role / application-level guard + PITR |
 | R3 | SES sandbox limits (verified recipients, low send quota) | Phase 1 | B1 |
-| R4 | Different React versions required by Next.js and Expo in one npm workspace | Phase 0 | Keep mobile outside workspaces and consume `packages/shared` via a `file:` dependency |
+| R4 | ~~Different React versions required by Next.js and Expo in one npm workspace~~ | — | ✅ **Resolved in Phase 0:** confirmed (web React 19.3.1, Expo SDK 58 React 19.3.0). Mobile is a standalone project consuming `packages/shared` via `file:`; Metro resolves shared's deps from mobile `node_modules`; Android bundle export verified |
 | R5 | UPI / bank redirects inside Android WebView (`upi://`, `intent://` links) | Phase 9 | Intercept with `onShouldStartLoadWithRequest` → `Linking.openURL`; test with card/netbanking in test mode |
 
 ## 4. Phased roadmap
@@ -129,9 +129,18 @@ Scope follows the approved 14-step Phase 0 instruction list:
 ### Phase 10 — Hardening & delivery
 - Throttle tuning, CSP/security headers, `npm audit`, CloudWatch dashboard/alarms, X-Ray; Postman collection + Newman; Playwright E2E suite; README, deployment guide, demo script, evaluation notes.
 
-## 5. Package list — revision 2 (install only after approval)
+## 5. Package list — revision 2 (approved)
 
-Versions: latest stable at install time, pinned in lockfile. **All Expo/React Native packages are installed with `npx expo install`** so versions match the Expo SDK.
+Versions: latest compatible at install time, pinned in lockfiles. **All Expo/React Native packages are installed with `npx expo install`** so versions match the Expo SDK.
+
+### 5.0 Installed in Phase 0 (compatibility-checked 2026-12-06)
+| Where | Installed | Compatibility decisions |
+|---|---|---|
+| Root (dev) | typescript ~6.0.3, eslint ^9.39.5, @eslint/js, typescript-eslint ^8.74, eslint-config-prettier, globals, prettier ^3.10, vitest ^5.1.2, @vitest/coverage-v8, vite ^8.4, @types/node ^22 | TypeScript 7 and ESLint 10 are latest but **not supported** by typescript-eslint (`<6.1`) / eslint-config-next plugins (ESLint ≤ 9); Vitest 5 needs `vite` installed explicitly; Node ≥ 22.22.2 (jsdom 31) |
+| `packages/shared` | zod ^4.6.7 | — |
+| `backend` | zod, ulid ^3.0.2, @aws-lambda-powertools/logger ^2.37; dev @types/aws-lambda | AWS SDK clients, other Powertools utilities, aws-jwt-verify, razorpay: installed in the phase that first uses them |
+| `frontend-web` | next 16.5.0, react/react-dom 19.3.1, tailwindcss 4.3.3, eslint-config-next; dev vitest, @vitejs/plugin-react ^6.3, jsdom ^31, @testing-library/react ^16.3 (+ dom, jest-dom, user-event), @playwright/test ^1.65 | Amplify, TanStack Query, react-hook-form, recharts: added with the screens that use them (Phase 1+) |
+| `frontend-mobile` | expo ~58.1 (RN 0.88.1, React 19.3.0), expo-router, react-native-screens, safe-area-context, expo-linking, expo-constants, react-dom 19.3.0, zod; dev jest-expo, jest ~30.5, @testing-library/react-native ^14.1 + test-renderer, eslint-config-expo, eslint 9 | `react-dom` must be pinned by `npx expo install` (npm otherwise picks 19.3.1 → peer conflict with RN's React 19.3.0). Remaining mobile packages added in Phase 9 |
 
 ### Root (dev tooling)
 | Package | Purpose |

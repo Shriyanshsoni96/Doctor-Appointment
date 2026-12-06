@@ -284,7 +284,7 @@ Client                     Backend                                     Razorpay
   - first download of a report
 - **Refund note:** an offline cancel is refunded according to the time it reaches the server. The app shows this warning when it queues the cancel.
 - **APK:** `eas build -p android --profile preview` (EAS cloud build, Expo account).
-- **Monorepo:** Expo (SDK 52+) supports npm-workspace monorepos with automatic Metro configuration. React versions required by Next.js and Expo may differ; Phase 0 verifies the workspace layout (risk R4).
+- **Monorepo (resolved in Phase 0, risk R4):** Next.js 16.5 uses React 19.3.1 while Expo SDK 58 pins React 19.3.0, so `frontend-mobile` is a **standalone project** (own lockfile) rather than an npm workspace. It consumes `@medicare/shared` through a `file:` dependency; `metro.config.js` watches the shared folder and resolves its dependencies from the mobile app's own `node_modules`.
 
 ## 11. Web application (D3, D11)
 - Next.js App Router, TypeScript.
