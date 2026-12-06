@@ -5,6 +5,7 @@
   "description": "MEDICARE AWS Lambda backend (Node.js 22, TypeScript).",
   "type": "module",
   "scripts": {
+    "build": "node scripts/bundle.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

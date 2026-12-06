@@ -1,0 +1,601 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  MEDICARE — Phase 1: Cognito (Essentials, email OTP via SES), DynamoDB single table,
+  private S3 reports bucket, REST API with Cognito authorizer, users + PostConfirmation
+  Lambdas, alarms. Region ap-south-1. Deploy only with explicit approval.
+
+# Build first:  npm run build -w @medicare/backend   (bundles to backend/dist/functions/*)
+# Then:         sam validate --lint && sam build && sam deploy --config-env dev
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [dev, demo]
+    Default: dev
+  AppVersion:
+    Type: String
+    Default: 0.1.0
+  AllowedOrigins:
+    Type: String
+    Description: Comma-separated web origins allowed by CORS (no trailing slash).
+    Default: http://localhost:3000
+  SesFromEmail:
+    Type: String
+    Description: Sender address for Cognito emails. Must be a verified SES identity in this region.
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  SesIdentity:
+    Type: String
+    Description: Verified SES identity that covers SesFromEmail (the email itself, or its domain). Empty = SesFromEmail.
+    Default: ''
+  AlarmEmail:
+    Type: String
+    Description: Optional address for alarm notifications (confirm the SNS subscription email).
+    Default: ''
+
+Conditions:
+  IsDemo: !Equals [!Ref Stage, demo]
+  UseEmailAsIdentity: !Equals [!Ref SesIdentity, '']
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    Handler: index.handler
+    MemorySize: 256
+    Timeout: 10
+    Environment:
+      Variables:
+        STAGE: !Ref Stage
+        TABLE_NAME: !Ref Table
+        POWERTOOLS_SERVICE_NAME: medicare
+        POWERTOOLS_LOG_LEVEL: INFO
+        NODE_OPTIONS: --enable-source-maps
+
+Resources:
+  # ───────────────────────────── Data ─────────────────────────────
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub medicare-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+        - { AttributeName: GSI1PK, AttributeType: S }
+        - { AttributeName: GSI1SK, AttributeType: S }
+        - { AttributeName: GSI2PK, AttributeType: S }
+        - { AttributeName: GSI2SK, AttributeType: S }
+        - { AttributeName: GSI3PK, AttributeType: S }
+        - { AttributeName: GSI3SK, AttributeType: S }
+        - { AttributeName: GSI4PK, AttributeType: S }
+        - { AttributeName: GSI4SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - { AttributeName: GSI1PK, KeyType: HASH }
+            - { AttributeName: GSI1SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: GSI2
+          KeySchema:
+            - { AttributeName: GSI2PK, KeyType: HASH }
+            - { AttributeName: GSI2SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: GSI3
+          KeySchema:
+            - { AttributeName: GSI3PK, KeyType: HASH }
+            - { AttributeName: GSI3SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        # Work-queue index: keys + status only; jobs re-read the item before acting (DATABASE.md §2).
+        - IndexName: GSI4
+          KeySchema:
+            - { AttributeName: GSI4PK, KeyType: HASH }
+            - { AttributeName: GSI4SK, KeyType: RANGE }
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [status]
+      # Housekeeping only — never used for business state (DATABASE.md §10).
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      StreamSpecification: { StreamViewType: NEW_AND_OLD_IMAGES }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      DeletionProtectionEnabled: !If [IsDemo, true, false]
+      # Encryption: AWS-owned key (default, decision D7).
+      Tags:
+        - { Key: project, Value: medicare }
+        - { Key: stage, Value: !Ref Stage }
+
+  # Private medical reports (used from Phase 5). No public access of any kind.
+  ReportsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub medicare-${Stage}-reports-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+            BucketKeyEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      Tags:
+        - { Key: project, Value: medicare }
+        - { Key: stage, Value: !Ref Stage }
+
+  ReportsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReportsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ReportsBucket.Arn
+              - !Sub '${ReportsBucket.Arn}/*'
+            Condition:
+              Bool: { 'aws:SecureTransport': 'false' }
+
+  # ───────────────────────────── Auth ─────────────────────────────
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub medicare-${Stage}
+      # Essentials is required for passwordless email OTP (ARCHITECTURE §4).
+      UserPoolTier: ESSENTIALS
+      UsernameAttributes: [email]
+      UsernameConfiguration: { CaseSensitive: false }
+      AutoVerifiedAttributes: [email]
+      UserAttributeUpdateSettings:
+        AttributesRequireVerificationBeforeUpdate: [email]
+      Schema:
+        - { Name: email, AttributeDataType: String, Required: true, Mutable: true }
+        - { Name: name, AttributeDataType: String, Required: true, Mutable: true }
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 7
+        SignInPolicy:
+          AllowedFirstAuthFactors: [PASSWORD, EMAIL_OTP]
+      # Email OTP requires sending through SES (EmailSendingAccount DEVELOPER).
+      EmailConfiguration:
+        EmailSendingAccount: DEVELOPER
+        From: !Sub 'MEDICARE <${SesFromEmail}>'
+        SourceArn: !Sub
+          - arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${Identity}
+          - Identity: !If [UseEmailAsIdentity, !Ref SesFromEmail, !Ref SesIdentity]
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+        InviteMessageTemplate:
+          EmailSubject: Your MEDICARE account
+          EmailMessage: 'Welcome to MEDICARE. Sign in with {username} and the temporary password {####}. You will be asked to choose a new password.'
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your MEDICARE verification code
+        EmailMessage: 'Your MEDICARE verification code is {####}.'
+      MfaConfiguration: 'OFF'
+      DeletionProtection: !If [IsDemo, ACTIVE, INACTIVE]
+      LambdaConfig:
+        PostConfirmation: !GetAtt PostConfirmationFunction.Arn
+      UserPoolTags:
+        project: medicare
+        stage: !Ref Stage
+
+  # Public client (web + mobile): no secret; choice-based USER_AUTH (password or email OTP) + SRP.
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub medicare-${Stage}-app
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_AUTH, ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AuthSessionValidity: 3
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
+      SupportedIdentityProviders: [COGNITO]
+      ReadAttributes: [email, email_verified, name, phone_number]
+      # email must be writable for SignUp. Changing it later is out of scope (API_SPEC §4.1).
+      WriteAttributes: [email, name, phone_number]
+
+  AdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      {
+        UserPoolId: !Ref UserPool,
+        GroupName: ADMIN,
+        Precedence: 1,
+        Description: Platform administrators,
+      }
+  DoctorGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      {
+        UserPoolId: !Ref UserPool,
+        GroupName: DOCTOR,
+        Precedence: 2,
+        Description: Doctors (created by admins),
+      }
+  PatientGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      {
+        UserPoolId: !Ref UserPool,
+        GroupName: PATIENT,
+        Precedence: 3,
+        Description: Self-registered patients,
+      }
+
+  # ───────────────────────────── Functions ─────────────────────────────
+  PostConfirmationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub medicare-${Stage}-post-confirmation
+      CodeUri: ../backend/dist/functions/post-confirmation
+      Description: Cognito PostConfirmation — create PATIENT account + group (idempotent)
+      LoggingConfig: { LogGroup: !Ref PostConfirmationLogGroup }
+      Policies:
+        - Statement:
+            - Sid: AccountReadWrite
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt Table.Arn
+            - Sid: AuditAppendOnly
+              Effect: Deny
+              Action: [dynamodb:UpdateItem, dynamodb:DeleteItem]
+              Resource: !GetAtt Table.Arn
+              Condition:
+                ForAnyValue:StringLike: { 'dynamodb:LeadingKeys': ['AUDIT#*'] }
+            # The pool ARN cannot be referenced here: the pool already references this
+            # function (LambdaConfig), so a direct reference would be circular. Scoped to
+            # user pools in this account and region instead.
+            - Sid: AddToGroup
+              Effect: Allow
+              Action: cognito-idp:AdminAddUserToGroup
+              Resource: !Sub arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
+
+  PostConfirmationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-post-confirmation
+      RetentionInDays: 30
+
+  PostConfirmationInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt PostConfirmationFunction.Arn
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub medicare-${Stage}-health
+      CodeUri: ../backend/dist/functions/health
+      Description: GET /health (public)
+      MemorySize: 128
+      LoggingConfig: { LogGroup: !Ref HealthLogGroup }
+      Environment:
+        Variables:
+          APP_VERSION: !Ref AppVersion
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+          COGNITO_USER_POOL_CLIENT_ID: !Ref UserPoolClient
+      Events:
+        Get:
+          Type: Api
+          Properties:
+            { RestApiId: !Ref Api, Path: /health, Method: GET, Auth: { Authorizer: NONE } }
+
+  HealthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-health
+      RetentionInDays: 30
+
+  UsersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub medicare-${Stage}-users
+      CodeUri: ../backend/dist/functions/users
+      Description: GET/PATCH /me
+      LoggingConfig: { LogGroup: !Ref UsersLogGroup }
+      Environment:
+        Variables:
+          APP_VERSION: !Ref AppVersion
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+          COGNITO_USER_POOL_CLIENT_ID: !Ref UserPoolClient
+      Policies:
+        - Statement:
+            # TransactWriteItems is authorized per item action (Put/Update/ConditionCheck).
+            - Sid: AccountReadWrite
+              Effect: Allow
+              Action:
+                [
+                  dynamodb:GetItem,
+                  dynamodb:PutItem,
+                  dynamodb:UpdateItem,
+                  dynamodb:ConditionCheckItem,
+                ]
+              Resource: !GetAtt Table.Arn
+            - Sid: AuditAppendOnly
+              Effect: Deny
+              Action: [dynamodb:UpdateItem, dynamodb:DeleteItem]
+              Resource: !GetAtt Table.Arn
+              Condition:
+                ForAnyValue:StringLike: { 'dynamodb:LeadingKeys': ['AUDIT#*'] }
+      Events:
+        GetMe:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /me, Method: GET }
+        PatchMe:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /me, Method: PATCH }
+        # CORS preflight is answered by the Lambda router (allow-listed origins only).
+        OptionsMe:
+          Type: Api
+          Properties:
+            { RestApiId: !Ref Api, Path: /me, Method: OPTIONS, Auth: { Authorizer: NONE } }
+
+  UsersLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-users
+      RetentionInDays: 30
+
+  # ───────────────────────────── API ─────────────────────────────
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub medicare-${Stage}
+      StageName: !Ref Stage
+      EndpointConfiguration: { Type: REGIONAL }
+      # Verifies the ID token (signature, iss, aud = app client, exp) before any Lambda runs.
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !GetAtt UserPool.Arn
+            Identity: { Header: Authorization }
+      # Stage-wide throttle (API_SPEC §6); per-method limits are added with those endpoints.
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          ThrottlingRateLimit: 50
+          ThrottlingBurstLimit: 100
+      # Errors produced by API Gateway itself use the same body shape as the Lambdas.
+      # Origin is echoed so the browser can read the error; these bodies contain no data.
+      GatewayResponses:
+        UNAUTHORIZED:
+          StatusCode: 401
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
+          ResponseTemplates:
+            application/json: '{"error":{"code":"UNAUTHENTICATED","message":"Authentication required","requestId":"$context.requestId"}}'
+        ACCESS_DENIED:
+          StatusCode: 403
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
+          ResponseTemplates:
+            application/json: '{"error":{"code":"FORBIDDEN","message":"You are not allowed to perform this action","requestId":"$context.requestId"}}'
+        THROTTLED:
+          StatusCode: 429
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
+          ResponseTemplates:
+            application/json: '{"error":{"code":"RATE_LIMITED","message":"Too many requests, please retry shortly","requestId":"$context.requestId"}}'
+        # Unknown path/method: API Gateway's default is a misleading 403 "Missing Authentication Token".
+        MISSING_AUTHENTICATION_TOKEN:
+          StatusCode: 404
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
+          ResponseTemplates:
+            application/json: '{"error":{"code":"NOT_FOUND","message":"Route not found","requestId":"$context.requestId"}}'
+        REQUEST_TOO_LARGE:
+          StatusCode: 413
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
+          ResponseTemplates:
+            application/json: '{"error":{"code":"PAYLOAD_TOO_LARGE","message":"Request body is too large","requestId":"$context.requestId"}}'
+        # Fallback; messageString is already a quoted JSON string.
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
+          ResponseTemplates:
+            application/json: '{"error":{"code":"VALIDATION_ERROR","message":$context.error.messageString,"requestId":"$context.requestId"}}'
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
+          ResponseTemplates:
+            application/json: '{"error":{"code":"INTERNAL_ERROR","message":"An unexpected error occurred","requestId":"$context.requestId"}}'
+      Tags:
+        project: medicare
+        stage: !Ref Stage
+
+  # ───────────────────────────── Alarms ─────────────────────────────
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub medicare-${Stage}-alarms
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  Api5xxRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub medicare-${Stage}-api-5xx-rate
+      AlarmDescription: API 5xx responses above 1 % of requests (5 min)
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 1
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      Metrics:
+        - Id: rate
+          Expression: IF(requests > 0, 100 * errors / requests, 0)
+          Label: 5xx percent
+        - Id: errors
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/ApiGateway
+              MetricName: 5XXError
+              Dimensions:
+                - { Name: ApiName, Value: !Sub 'medicare-${Stage}' }
+            Period: 300
+            Stat: Sum
+        - Id: requests
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/ApiGateway
+              MetricName: Count
+              Dimensions:
+                - { Name: ApiName, Value: !Sub 'medicare-${Stage}' }
+            Period: 300
+            Stat: Sum
+
+  UsersErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub medicare-${Stage}-users-errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref UsersFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  PostConfirmationErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub medicare-${Stage}-post-confirmation-errors
+      AlarmDescription: Sign-up confirmations failing — users may lack an account or group
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref PostConfirmationFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  LambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub medicare-${Stage}-lambda-throttles
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  DynamoThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub medicare-${Stage}-dynamodb-throttles
+      AlarmDescription: Any throttled DynamoDB request on the table (5 min)
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 0
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      Metrics:
+        - Id: total
+          Expression: reads + writes
+          Label: throttle events
+        - Id: reads
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/DynamoDB
+              MetricName: ReadThrottleEvents
+              Dimensions: [{ Name: TableName, Value: !Ref Table }]
+            Period: 300
+            Stat: Sum
+        - Id: writes
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/DynamoDB
+              MetricName: WriteThrottleEvents
+              Dimensions: [{ Name: TableName, Value: !Ref Table }]
+            Period: 300
+            Stat: Sum
+
+Outputs:
+  Region:
+    Value: !Ref AWS::Region
+  ApiUrl:
+    Description: Base URL for NEXT_PUBLIC_API_URL / EXPO_PUBLIC_API_URL
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  TableName:
+    Value: !Ref Table
+  ReportsBucketName:
+    Value: !Ref ReportsBucket
+  AlarmTopicArn:
+    Value: !Ref AlarmTopic

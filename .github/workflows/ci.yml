@@ -32,6 +32,8 @@ jobs:
       - run: npm run typecheck
       - name: Unit tests with coverage thresholds
         run: npm run test:coverage
+      - name: Bundle Lambdas (esbuild, as deployed by SAM)
+        run: npm run build -w @medicare/backend
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v7

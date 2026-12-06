@@ -1,0 +1,36 @@
+# AWS SAM CLI configuration. Contains NO secrets and NO personal data.
+# Fill the CHANGE_ME values locally when deploying (or pass --parameter-overrides).
+# Deploys require explicit approval (docs/DEVELOPMENT_PLAN.md, Phase 1 step 8).
+version = 0.1
+
+[default.global.parameters]
+region = "ap-south-1"
+
+[default.build.parameters]
+cached = false
+parallel = true
+
+[default.validate.parameters]
+lint = true
+
+[dev.deploy.parameters]
+stack_name = "medicare-dev"
+region = "ap-south-1"
+profile = "medicare-dev"
+resolve_s3 = true
+s3_prefix = "medicare-dev"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+fail_on_empty_changeset = false
+parameter_overrides = "Stage=dev AllowedOrigins=http://localhost:3000 SesFromEmail=CHANGE_ME@example.com AlarmEmail=\"\""
+
+[demo.deploy.parameters]
+stack_name = "medicare-demo"
+region = "ap-south-1"
+profile = "medicare-dev"
+resolve_s3 = true
+s3_prefix = "medicare-demo"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+fail_on_empty_changeset = false
+parameter_overrides = "Stage=demo AllowedOrigins=CHANGE_ME_AMPLIFY_URL SesFromEmail=CHANGE_ME@example.com AlarmEmail=\"\""
