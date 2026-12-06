@@ -25,7 +25,8 @@ instructions.md    Rules for AI coding agents
 
 - Node.js **22.22.2+** (see `.nvmrc`) and npm 10+
 - For the mobile app: the **Expo Go** app on an Android phone, or an Android emulator
-- Later phases: AWS CLI v2, AWS SAM CLI, an Expo account (EAS builds)
+- Later phases: AWS CLI v2, AWS SAM CLI, an Expo account (EAS builds) — see `docs/LOCAL_SETUP.md`
+- Keep the repo **outside OneDrive** (e.g. `C:\dev\Doctor-Appointment`)
 
 ## Getting started
 

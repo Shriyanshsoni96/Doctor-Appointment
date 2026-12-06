@@ -60,8 +60,8 @@ Sources for D2/D5/D10 verification: AWS Cognito developer guide (feature plans; 
 | B3 | ~~Patient cancelling a REQUESTED appointment~~ | — | ✅ **Resolved:** always **100 %** (the doctor never accepted). Encoded and tested in `refund-policy.ts` |
 | B4 | ~~Booking lead time~~ | — | ✅ **Resolved:** `BOOKING_LEAD_MINUTES = 60` (approved) |
 | B5 | ~~Admin access to prescription content~~ | — | ✅ **Resolved:** admin sees prescription **metadata only** (approved) |
-| B6 | **System tools** to install: AWS CLI v2, AWS SAM CLI, (optional) Docker Desktop | Phase 1 | Approve installs; without Docker, integration tests use mocks and the booking-race test runs against the `dev` table |
-| B7 | **Repo inside OneDrive** — `node_modules` syncing is slow and can corrupt installs | Phase 0 `npm install` | Move the repo outside OneDrive or exclude the folder from sync |
+| B6 | **System tools** to install: AWS CLI v2, AWS SAM CLI, (optional) Docker Desktop | Phase 1 | Approve installs (exact commands: `LOCAL_SETUP.md §3`); Docker recommended to skip (8 GB RAM, no WSL 2) — booking-race test runs against the `dev` table |
+| B7 | **Repo inside OneDrive** — `node_modules` syncing is slow and can corrupt installs | Phase 1 | Copied to `C:\dev\Doctor-Appointment` and fully verified (`LOCAL_SETUP.md §1`); retire the OneDrive copy after approval |
 | B8 | ~~GitHub remote~~ | — | ✅ **Resolved:** `origin` is configured |
 | B9 | Specialty & city seed lists; UI direction (colours/logo) | Phase 2 / Phase 1 UI | Defaults proposed if none given |
 
