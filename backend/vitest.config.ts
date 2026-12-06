@@ -8,7 +8,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts'],
+      // *.cli.ts: thin command-line wrappers (top-level await); their logic is tested.
+      exclude: ['src/**/*.test.ts', 'src/**/*.cli.ts'],
       reporter: ['text', 'html', 'lcov'],
       thresholds: { lines: 85, functions: 85, branches: 80, statements: 85 },
     },

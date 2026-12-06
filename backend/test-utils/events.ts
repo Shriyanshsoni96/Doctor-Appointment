@@ -42,6 +42,7 @@ export function apiEvent(
     isBase64Encoded: false,
     requestContext: {
       requestId: 'apigw-request-id',
+      identity: { sourceIp: '203.0.113.10' },
       authorizer: claims === undefined || claims === null ? null : { claims },
     } as unknown as APIGatewayProxyEvent['requestContext'],
     ...rest,
