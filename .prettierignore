@@ -10,5 +10,6 @@ test-results/
 package-lock.json
 next-env.d.ts
 expo-env.d.ts
-# Design documents keep their hand-written table layout
+# Approved design documents keep their hand-written layout
 docs/
+instructions.md

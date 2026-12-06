@@ -1,0 +1,92 @@
+# Continuous integration: lint, type-check and test every push and pull request.
+# Deliberately NO deployment step (approved decision D14) — AWS deploys are manual.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: Shared, backend & web — lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install (also builds packages/shared)
+        run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Unit tests with coverage thresholds
+        run: npm run test:coverage
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-workspace
+          path: |
+            packages/shared/coverage
+            backend/coverage
+            frontend-web/coverage
+          if-no-files-found: ignore
+
+  web-e2e:
+    name: Web — Playwright E2E
+    runs-on: ubuntu-latest
+    needs: workspace
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        working-directory: frontend-web
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -w @medicare/web
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: frontend-web/playwright-report
+
+  mobile:
+    name: Mobile — lint, typecheck, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend-mobile/package-lock.json
+      - name: 'Install root workspace (builds packages/shared for the file: link)'
+        run: npm ci
+      - name: Install mobile (standalone project)
+        working-directory: frontend-mobile
+        run: npm ci
+      - working-directory: frontend-mobile
+        run: npm run lint
+      - working-directory: frontend-mobile
+        run: npm run typecheck
+      - working-directory: frontend-mobile
+        run: npm run test:coverage
