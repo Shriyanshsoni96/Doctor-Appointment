@@ -1,0 +1,210 @@
+# MEDICARE — Development Plan
+
+> Status: **revision 2** (2026-12-06). Architecture approved in principle; **Phase 0 awaits approval**. No code has been written, no packages installed, no AWS resources exist.
+
+## 1. Project audit (as of 2026-12-06)
+
+### 1.1 What exists
+| Item | Finding |
+|---|---|
+| Git | Repository on `main`, **no commits**, no remote |
+| `backend/`, `frontend-web/`, `frontend-mobile/`, `infra/`, `postman/`, `tests/`, `.agents/` | Empty folders |
+| `docs/` | Contains only the five proposal documents written for this project |
+| `README.md`, root `Architecture.md` | 0 bytes |
+| `instructions.md` | Agent instructions written for this project |
+| `package.json`, lockfiles, `tsconfig`, `.gitignore`, `.env*`, SAM template | **None** |
+| UI, routes, components, backend code, tests | **None** — no existing UI to preserve |
+
+### 1.2 Local tooling
+| Tool | Status | Needed for |
+|---|---|---|
+| Node.js v22.23.2, npm 10.9.8 | ✅ | Everything (Lambda runtime `nodejs22.x`) |
+| Git 2.53 | ✅ | Version control |
+| AWS CLI v2 | ❌ | Deploy, seed scripts |
+| AWS SAM CLI | ❌ | Build/deploy |
+| Docker Desktop | ❌ (optional) | DynamoDB Local integration tests |
+| EAS CLI | ❌ (run via `npx eas-cli`) | APK build |
+| Java / Android SDK | ❌ (not needed with EAS) | — |
+
+### 1.3 Root `Architecture.md` reference check (D15)
+Searched the whole workspace: the root `Architecture.md` is **not referenced by any file**; only this plan mentions it. `instructions.md` points to `docs/ARCHITECTURE.md`. → It will be deleted as the **first step of Phase 0** (empty file, nothing lost). `docs/ARCHITECTURE.md` is canonical.
+
+## 2. Approved decisions
+
+| # | Decision | Approved outcome | Verification notes |
+|---|---|---|---|
+| D1 | Region | **ap-south-1 (Mumbai)** | — |
+| D2 | Login | **Password + passwordless email OTP** | ✅ Verified: passwordless EMAIL_OTP needs Cognito **Essentials** plan (Lite → `FeatureUnavailableInTierException`) **and** SES email configuration; app client needs `ALLOW_USER_AUTH`. Essentials free tier: 10,000 MAU for direct sign-in. |
+| D3 | Mobile roles | **Patient + Doctor** on mobile; Admin web-only; Doctors also have full web access | — |
+| D4 | Real-time | **API Gateway WebSocket** + 60 s polling fallback | Token sent via `Sec-WebSocket-Protocol` |
+| D5 | Email | **Amazon SES**, sandbox in development | ⚠ Sandbox: email (incl. Cognito OTP codes) only to verified addresses → blocker B1 |
+| D6 | Rate limiting | **API Gateway throttling**; WAF optional later | Per-user limits via business guards |
+| D7 | Encryption | **AWS-managed defaults**; S3 private with **SSE-S3** | — |
+| D8 | Admin & medical records | **Metadata only; never PDF or prescription contents** | Report title/file name also hidden (may contain medical info); prescription metadata = ids, status, dates (B5) |
+| D9 | Refund policy | Patient: ≥ 24 h **100 %**, < 24 h **50 %**, after start **0 %**; Doctor cancel/reject **100 %**; server-side only | Admin & system cancellations 100 %; see question B3 |
+| D10 | Razorpay mobile | **WebView with checkout.js** | ✅ Verified: Razorpay's FAQ states the RN plugin does not work in Expo (no native code) and recommends a web view. Signature + webhook verification on backend. |
+| D11 | Web hosting | **AWS Amplify Hosting** | — |
+| D12 | APK | **EAS preview build** | Needs Expo account |
+| D13 | Packages | **Revised list in §5** | Awaiting final approval |
+| D14 | CI | **GitHub Actions**: lint, typecheck, tests; no auto-deploy | Needs GitHub remote |
+| D15 | Docs | `docs/` design docs, root `instructions.md`; delete empty root `Architecture.md` after reference check | Reference check done (§1.3) |
+
+Sources for D2/D5/D10 verification: AWS Cognito developer guide (feature plans; user-pool email settings), AWS Cognito pricing page, Razorpay React Native integration docs + troubleshooting FAQ.
+
+## 3. Remaining blockers and open questions
+
+| # | Item | Needed before | Recommendation |
+|---|---|---|---|
+| B1 | **SES sandbox** — Cognito sign-up/OTP emails reach only SES-verified addresses | Phase 1 testing; public demo | Verify each test email in SES for development; request SES production access ~1 week before the evaluation (AWS reviews the request, usually within a day) |
+| B2 | **Accounts & credentials**: AWS account + CLI profile name; Razorpay test account; SES sender email/domain; Expo account | Phase 1 (AWS, SES), Phase 4 (Razorpay), Phase 9 (Expo) | You enter secrets yourself (Secrets Manager / local env) — never in chat or Git |
+| B3 | **Patient cancelling a REQUESTED appointment** (paid, doctor hasn't accepted yet): apply D9 time rules, or always 100 %? | Phase 3 | **100 %** (the booking was never confirmed); currently documented as "D9 rules" pending your answer |
+| B4 | ~~Booking lead time~~ | — | ✅ **Resolved:** `BOOKING_LEAD_MINUTES = 60` (approved) |
+| B5 | ~~Admin access to prescription content~~ | — | ✅ **Resolved:** admin sees prescription **metadata only** (approved) |
+| B6 | **System tools** to install: AWS CLI v2, AWS SAM CLI, (optional) Docker Desktop | Phase 1 | Approve installs; without Docker, integration tests use mocks and the booking-race test runs against the `dev` table |
+| B7 | **Repo inside OneDrive** — `node_modules` syncing is slow and can corrupt installs | Phase 0 `npm install` | Move the repo outside OneDrive or exclude the folder from sync |
+| B8 | ~~GitHub remote~~ | — | ✅ **Resolved:** `origin` is configured |
+| B9 | Specialty & city seed lists; UI direction (colours/logo) | Phase 2 / Phase 1 UI | Defaults proposed if none given |
+
+### Technical risks to verify early
+| # | Risk | Verify in | Fallback |
+|---|---|---|---|
+| R1 | Presigned **PUT** must sign `Content-Length` so S3 enforces the declared ≤ 5 MB size | Phase 5 (test with oversize body) | Finalizer already rejects > 5 MB; switch to presigned POST (`content-length-range`) |
+| R2 | IAM `Deny` with `dynamodb:LeadingKeys` on `AUDIT#*` inside `TransactWriteItems` | Phase 1 | Separate audit writer role / application-level guard + PITR |
+| R3 | SES sandbox limits (verified recipients, low send quota) | Phase 1 | B1 |
+| R4 | Different React versions required by Next.js and Expo in one npm workspace | Phase 0 | Keep mobile outside workspaces and consume `packages/shared` via a `file:` dependency |
+| R5 | UPI / bank redirects inside Android WebView (`upi://`, `intent://` links) | Phase 9 | Intercept with `onShouldStartLoadWithRequest` → `Linking.openURL`; test with card/netbanking in test mode |
+
+## 4. Phased roadmap
+
+Each phase is a vertical slice (backend + tests + UI) ending in a demo. Each phase is reviewed before the next begins; nothing is deployed without approval.
+
+### Phase 0 — Foundation (no AWS)
+Scope follows the approved 14-step Phase 0 instruction list:
+1. Delete empty root `Architecture.md` (approved; reference check done).
+2. `.gitignore`, `.editorconfig`, `.gitattributes`, `.nvmrc` (22).
+3. Root `package.json` with npm workspaces (`packages/shared`, `backend`, `frontend-web`), base `tsconfig`, ESLint + Prettier, Vitest + coverage.
+4. **`frontend-mobile` is a standalone Expo project** (own `package.json` + lockfile, not a workspace) — resolves risk R4 so mobile and web dependency trees stay independent. It consumes `@medicare/shared` through a `file:` dependency.
+5. `packages/shared`: enums, error codes, zod schemas, API client skeleton.
+6. `backend` structure: handler wrapper, error handling, zod validation, auth context + role authorization, idempotency-key parsing, clock, ULID, signed cursor, config loader.
+7. Next.js and Expo scaffolds (placeholder screens only) with their test frameworks.
+8. Postman collection skeleton, `.env.example` files, README, GitHub Actions (lint, typecheck, test).
+- **Moved to the start of Phase 3:** `appointmentStateMachine` and `refundPolicy` (they belong to the appointment system, which Phase 0 must not implement; B3 also affects them).
+- **Done when:** `npm run lint`, `npm run typecheck`, `npm test` pass at the root and in `frontend-mobile`.
+
+### Phase 1 — Infra + auth + account
+- SAM: Cognito (Essentials, SES email, groups, PostConfirmation), DynamoDB (+ GSI1–4, streams, PITR), S3 (locked down), REST API + authorizer + throttles, `users` Lambda, alarms skeleton, IAM incl. audit deny (R2).
+- Endpoints: `/health`, `GET/PATCH /me`. Admin seed script.
+- Web: Next.js scaffold, auth screens (sign-up, code confirm, password and email-OTP sign-in, forgot password), role layouts, account page. React Testing Library + first Playwright test.
+- **Approval gate:** first `sam deploy` to `dev`.
+
+### Phase 2 — Doctors & availability
+- Admin creates doctor (ACCOUNT + PUBLIC); doctor edits public profile, schedule, generates/blocks slots; patient searches/filters/paginates doctors and views slots.
+- Tests: private fields never appear in doctor DTOs; slot generation (IST → UTC, overlaps, lead time); cursor tamper test.
+
+### Phase 3 — Appointments
+- Booking transaction with takeover, all transitions, `allowedActions`, cancellation quote, GSI4 schedulers (holds, unanswered), audit + feed writes, idempotency store.
+- Tests: **concurrent booking race** (exactly one winner), every legal/illegal transition, ownership 404s, idempotency (in-progress, replay, key reuse), hold expiry never via TTL.
+
+### Phase 4 — Payments & refunds
+- Orders, web checkout, verify (HMAC + Razorpay fetch cross-check), failure, webhook (raw-body HMAC, event de-dup), refund worker, admin manual refund, history.
+- Tests: valid/invalid/tampered signatures, webhook replay, late capture → auto refund, over-refund guard, amount never from client.
+
+### Phase 5 — Medical reports
+- Presigned PUT (verify R1), finalizer, list/download/delete, share/unshare, abandoned-upload cleanup, admin metadata view.
+- Tests: size/type enforcement, fake PDF rejection, cross-patient access impossible, doctor access matrix by status, admin never gets URL, download audit.
+
+### Phase 6 — Prescriptions
+- Create/edit/revoke, patient/doctor views, versioning.
+
+### Phase 7 — Notifications & real-time
+- Stream processor (NOTIF + feed, SES, WebSocket push, stats), DLQ, web notification centre, live status updates, polling fallback.
+
+### Phase 8 — Admin dashboard & audit
+- Analytics endpoints, Recharts dashboard, audit log viewer, disable/enable users.
+
+### Phase 9 — Mobile app (Patient + Doctor)
+- Expo scaffold, auth, screens via `@medicare/shared`; SQLite cache, outbox, `/sync` change feed, conflict UI; Razorpay WebView (R5); EAS preview APK.
+- Tests: Jest Expo + React Native Testing Library; sync engine (FIFO, retry, idempotency, conflict policies).
+
+### Phase 10 — Hardening & delivery
+- Throttle tuning, CSP/security headers, `npm audit`, CloudWatch dashboard/alarms, X-Ray; Postman collection + Newman; Playwright E2E suite; README, deployment guide, demo script, evaluation notes.
+
+## 5. Package list — revision 2 (install only after approval)
+
+Versions: latest stable at install time, pinned in lockfile. **All Expo/React Native packages are installed with `npx expo install`** so versions match the Expo SDK.
+
+### Root (dev tooling)
+| Package | Purpose |
+|---|---|
+| `typescript` | Language |
+| `eslint`, `typescript-eslint`, `eslint-config-prettier` | Linting |
+| `prettier` | Formatting |
+| `vitest`, `@vitest/coverage-v8` | Unit tests (backend, shared, web units) |
+
+### `packages/shared`
+| Package | Purpose |
+|---|---|
+| `zod` | Schemas shared by backend (authoritative) and clients (form hints) |
+
+### `backend`
+| Package | Purpose |
+|---|---|
+| `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb` | Table access |
+| `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` | **Presigned PUT** (upload) and GET (download) |
+| `@aws-sdk/client-cognito-identity-provider` | Admin create/disable user, groups, global sign-out |
+| `@aws-sdk/client-sesv2` | Notification emails |
+| `@aws-sdk/client-apigatewaymanagementapi` | WebSocket push |
+| `@aws-sdk/client-secrets-manager` | Razorpay secrets, cursor HMAC key |
+| `@aws-lambda-powertools/logger`, `/metrics`, `/tracer`, `/parameters` | Logs (with redaction), metrics, X-Ray, cached secrets |
+| `aws-jwt-verify` | WebSocket `$connect` JWT verification |
+| `razorpay` | Orders, payment fetch, refunds (signatures verified with Node `crypto`) |
+| `ulid` | Entity IDs |
+| dev: `@types/aws-lambda`, `@types/node`, `aws-sdk-client-mock`, `esbuild` | Types, AWS mocks, bundling |
+
+Removed from rev 1: `@aws-sdk/s3-presigned-post` (presigned PUT chosen).
+
+### `frontend-web`
+| Package | Purpose |
+|---|---|
+| `next`, `react`, `react-dom` | App Router |
+| `aws-amplify` | Cognito auth (Auth category only) |
+| `@tanstack/react-query` | Server-state caching |
+| `react-hook-form`, `@hookform/resolvers` | Forms with shared zod schemas |
+| `recharts` | Admin charts |
+| `tailwindcss`, `@tailwindcss/postcss` | Styling |
+| dev: `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, `jsdom`, `@vitejs/plugin-react` | Component tests (Vitest + React Testing Library) |
+| dev: `@playwright/test` | End-to-end tests |
+
+### `frontend-mobile` (via `npx create-expo-app` + `npx expo install`)
+| Package | Purpose |
+|---|---|
+| `expo`, `expo-router`, `react`, `react-native` (+ router peer deps from the template) | App shell |
+| `expo-sqlite` | Offline cache + outbox |
+| `expo-secure-store` | Token storage |
+| `expo-document-picker`, `expo-file-system` | Pick PDF, queue file, upload/download |
+| `expo-crypto` | UUIDs for idempotency keys / outbox ids |
+| `@react-native-community/netinfo` | Connectivity detection |
+| `react-native-webview` | Razorpay checkout (D10) |
+| `aws-amplify`, `@aws-amplify/react-native`, `@react-native-async-storage/async-storage`, `react-native-get-random-values` | Cognito auth (Amplify RN requirements) |
+| `@tanstack/react-query`, `react-hook-form`, `@hookform/resolvers` | Data + forms |
+| dev: `jest`, `jest-expo`, `@testing-library/react-native`, `@types/jest` | Mobile tests |
+| EAS CLI via `npx eas-cli` (no global install) | APK builds |
+
+### System tools (separate approval — B6)
+AWS CLI v2, AWS SAM CLI, Docker Desktop (optional).
+
+## 6. Testing strategy
+| Level | Tool | Scope |
+|---|---|---|
+| Backend unit | Vitest | State machine, refund policy, slot generation, signature verification, authorization, DTO allow-lists, cursor signing |
+| Backend repository | Vitest + `aws-sdk-client-mock` | Key construction, conditional expressions, transaction composition |
+| Backend integration | Vitest + DynamoDB Local (if Docker) or `dev` table | Booking race, payment transaction, idempotency, share authorization |
+| Web components | Vitest + React Testing Library | Forms, role guards, status rendering from `allowedActions` |
+| Web E2E | Playwright | Sign-in, booking + test payment, report upload, doctor accept, admin dashboard |
+| Mobile | Jest Expo + React Native Testing Library | Screens, sync engine, outbox, conflict UI |
+| API | Postman / Newman against `dev` | Every endpoint: happy path, RBAC negative, validation negative |
+
+Coverage target: ≥ 80 % lines on `backend/src/domain`; 100 % of state-machine transitions and refund boundaries.
+
+## 7. What we implement first
+**Phase 0** after your approval of: this plan, the package list (§5), and answers to B3–B5 (B3/B5 can wait until Phases 3/6 but affect the state-machine tests written in Phase 0, so B3 is best answered now). Please also resolve B7 (OneDrive) before the first `npm install`.
