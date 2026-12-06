@@ -1,0 +1,12 @@
+# Normalize line endings so Windows and CI (Linux) produce identical files.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.ttf binary
+*.woff binary
+*.woff2 binary

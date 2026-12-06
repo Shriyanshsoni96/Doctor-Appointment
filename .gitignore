@@ -1,0 +1,95 @@
+# ---------------------------------------------------------------
+# MEDICARE — Git ignore rules
+# Never commit dependencies, build output, local secrets or caches.
+# ---------------------------------------------------------------
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+.yarn/
+
+# Environment & secrets (commit only *.example files)
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+credentials.json
+.aws/
+secrets/
+
+# Build output
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# AWS SAM
+.aws-sam/
+samconfig.local.toml
+infra/**/packaged*.yaml
+
+# Next.js
+.next/
+next-env.d.ts
+.vercel/
+
+# Amplify Hosting local files
+amplify/#current-cloud-backend/
+amplify/.config/local-*
+amplify/backend/amplify-meta.json
+amplifyconfiguration.json
+aws-exports.js
+
+# Expo / React Native
+.expo/
+.expo-shared/
+web-build/
+expo-env.d.ts
+*.apk
+*.aab
+*.ipa
+frontend-mobile/android/
+frontend-mobile/ios/
+.metro-health-check*
+
+# Testing & coverage
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editors & OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Misc caches
+.cache/
+.eslintcache
+.turbo/
+*.tmp
