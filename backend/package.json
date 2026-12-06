@@ -1,0 +1,22 @@
+{
+  "name": "@medicare/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MEDICARE AWS Lambda backend (Node.js 22, TypeScript).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@aws-lambda-powertools/logger": "^2.37.0",
+    "@medicare/shared": "*",
+    "ulid": "^3.0.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.164"
+  }
+}
