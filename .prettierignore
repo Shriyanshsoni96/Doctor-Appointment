@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+coverage/
+.next/
+.expo/
+.aws-sam/
+playwright-report/
+test-results/
+package-lock.json
+next-env.d.ts
+expo-env.d.ts
+# Design documents keep their hand-written table layout
+docs/
