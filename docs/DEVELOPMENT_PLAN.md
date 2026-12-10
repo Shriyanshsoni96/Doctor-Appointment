@@ -40,7 +40,7 @@ Searched the whole workspace: the root `Architecture.md` is **not referenced by 
 | D5 | Email | **Amazon SES**, sandbox in development | ⚠ Sandbox: email (incl. Cognito OTP codes) only to verified addresses → blocker B1 |
 | D6 | Rate limiting | **API Gateway throttling**; WAF optional later | Per-user limits via business guards |
 | D7 | Encryption | **AWS-managed defaults**; S3 private with **SSE-S3** | — |
-| D8 | Admin & medical records | **Metadata only; never PDF or prescription contents** | Report title/file name also hidden (may contain medical info); prescription metadata = ids, status, dates (B5) |
+| D8 | Admin & medical records | **Metadata only; never report files or prescription contents** | Report title/file name also hidden (may contain medical info); prescription metadata = ids, status, dates (B5) |
 | D9 | Refund policy | Patient: ≥ 24 h **100 %**, < 24 h **50 %**, after start **0 %**; Doctor cancel/reject **100 %**; server-side only | Admin & system cancellations 100 %; patient cancel of REQUESTED 100 % (B3); before payment: no refund. Implemented in `backend/src/domain/refund-policy.ts` |
 | D10 | Razorpay mobile | **WebView with checkout.js** | ✅ Verified: Razorpay's FAQ states the RN plugin does not work in Expo (no native code) and recommends a web view. Signature + webhook verification on backend. |
 | D11 | Web hosting | **AWS Amplify Hosting** | — |
@@ -48,6 +48,7 @@ Searched the whole workspace: the root `Architecture.md` is **not referenced by 
 | D13 | Packages | **Revised list in §5** | Awaiting final approval |
 | D14 | CI | **GitHub Actions**: lint, typecheck, tests; no auto-deploy | Needs GitHub remote |
 | D15 | Docs | `docs/` design docs, root `instructions.md`; delete empty root `Architecture.md` after reference check | Reference check done (§1.3) |
+| D16 | Report file types | **PDF, JPG and PNG, max 5 MB** (2026-12-10; previously PDF only) | Shared rules incl. file signatures in `packages/shared/src/schemas/report.ts`; upload itself is Phase 5 |
 
 Sources for D2/D5/D10 verification: AWS Cognito developer guide (feature plans; user-pool email settings), AWS Cognito pricing page, Razorpay React Native integration docs + troubleshooting FAQ.
 
@@ -113,7 +114,7 @@ Scope follows the approved 14-step Phase 0 instruction list:
 
 ### Phase 5 — Medical reports
 - Presigned PUT (verify R1), finalizer, list/download/delete, share/unshare, abandoned-upload cleanup, admin metadata view.
-- Tests: size/type enforcement, fake PDF rejection, cross-patient access impossible, doctor access matrix by status, admin never gets URL, download audit.
+- Tests: size/type enforcement, disguised-file rejection (content does not match the declared PDF/JPG/PNG type), cross-patient access impossible, doctor access matrix by status, admin never gets URL, download audit.
 
 ### Phase 6 — Prescriptions
 - Create/edit/revoke, patient/doctor views, versioning.
@@ -195,7 +196,7 @@ Removed from rev 1: `@aws-sdk/s3-presigned-post` (presigned PUT chosen).
 | `expo`, `expo-router`, `react`, `react-native` (+ router peer deps from the template) | App shell |
 | `expo-sqlite` | Offline cache + outbox |
 | `expo-secure-store` | Token storage |
-| `expo-document-picker`, `expo-file-system` | Pick PDF, queue file, upload/download |
+| `expo-document-picker`, `expo-file-system` | Pick PDF/JPG/PNG, queue file, upload/download |
 | `expo-crypto` | UUIDs for idempotency keys / outbox ids |
 | `@react-native-community/netinfo` | Connectivity detection |
 | `react-native-webview` | Razorpay checkout (D10) |

@@ -126,7 +126,7 @@ DynamoDB can only query efficiently by key, so we start from the list of **acces
   "GSI1PK": "PATIENT#a9f2…", "GSI1SK": "PAYMENT#2026-12-06T12:11:00Z#01JEY…",
   "GSI3PK": "PAYMENTS#2026-12", "GSI3SK": "2026-12-06T12:11:00Z#01JEY…", "version": 2 }
 
-// Report metadata (the PDF is in S3)
+// Report metadata (the file is in S3). contentType: application/pdf | image/jpeg | image/png; the key extension follows it
 { "PK": "USER#a9f2…", "SK": "REPORT#01JF0…", "entityType": "REPORT",
   "title": "…", "fileName": "…", "sizeBytes": 812345, "contentType": "application/pdf",
   "s3Key": "patients/a9f2…/reports/01JF0….pdf",

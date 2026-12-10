@@ -51,7 +51,7 @@
 | 409 | `IDEMPOTENCY_KEY_REUSED` | Same key, different body |
 | 409 | `EMAIL_EXISTS` | Admin creates a doctor with an existing email |
 | 413 | `PAYLOAD_TOO_LARGE` | Body > 64 KB or report > 5 MB |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | Report not `application/pdf` |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Report not PDF, JPG or PNG (`application/pdf`, `image/jpeg`, `image/png`) |
 | 422 | `PAYMENT_VERIFICATION_FAILED` | Signature or Razorpay cross-check mismatch |
 | 422 | `BUSINESS_RULE_VIOLATION` | e.g. slot in the past / inside lead time, overlapping schedule, share limit |
 | 429 | `RATE_LIMITED` | API Gateway throttle (gateway response template) |
@@ -239,23 +239,26 @@ Refund  = { id, paymentId, appointmentId, amountPaise, percent?, status: "PENDIN
 
 `POST /reports/upload-url` body:
 ```ts
-{ fileName: string(1..120) ending ".pdf", contentType: "application/pdf", sizeBytes: 1..5_242_880,
+{ fileName: string(1..120) /* extension must match contentType */,
+  contentType: "application/pdf" | "image/jpeg" | "image/png", sizeBytes: 1..5_242_880,
   title: string(1..120), reportDate?: date }
 ```
 → `201`:
 ```ts
 { data: { report: Report /* PENDING_UPLOAD */,
-          upload: { method: "PUT", url: string, headers: { "Content-Type": "application/pdf" } },
+          upload: { method: "PUT", url: string, headers: { "Content-Type": /* the declared contentType */ string } },
           expiresInSeconds: 300 } }
 ```
-The client PUTs the file bytes to `upload.url` with exactly those headers; the file must be exactly `sizeBytes` long (Content-Length is part of the signature, so S3 rejects any other length). The finalizer then sets `AVAILABLE` or `REJECTED` (`rejectReason: "NOT_A_PDF"|"SIZE_MISMATCH"|"TOO_LARGE"`). Errors: `413`, `415`, `422` (too many pending uploads: max 5).
+Allowed extensions: `.pdf` (PDF), `.jpg`/`.jpeg` (JPEG), `.png` (PNG), case-insensitive. The rules live in `packages/shared/src/schemas/report.ts` and are used by the clients, this endpoint and the finalizer.
+
+The client PUTs the file bytes to `upload.url` with exactly those headers; the file must be exactly `sizeBytes` long (Content-Length is part of the signature, so S3 rejects any other length). The finalizer then sets `AVAILABLE` or `REJECTED` (`rejectReason: "CONTENT_MISMATCH"|"SIZE_MISMATCH"|"TOO_LARGE"`). Errors: `413`, `415`, `422` (too many pending uploads: max 5).
 
 `GET /reports/{id}/download-url` → `{ data: { url, expiresInSeconds: 300 } }`. Doctor downloads are audit-logged. **Admins: always 404** (D8).
 
 Share body `{ reportId }` → `201 { data: ReportSummary }`. Server checks: appointment belongs to caller and is `PENDING_PAYMENT|REQUESTED|CONFIRMED`; report is in caller's partition and `AVAILABLE`; max 20 shares per report. No appointment-version coupling.
 
 ```ts
-Report        = { id, title, fileName, sizeBytes, reportDate?, status: "PENDING_UPLOAD"|"AVAILABLE"|"REJECTED"|"DELETED",
+Report        = { id, title, fileName, contentType, sizeBytes, reportDate?, status: "PENDING_UPLOAD"|"AVAILABLE"|"REJECTED"|"DELETED",
                   rejectReason?, sharedAppointmentIds: string[], version, createdAt, updatedAt }
 ReportSummary = { id, title, reportDate?, sizeBytes, sharedAt }
 ```
@@ -374,7 +377,7 @@ API Gateway method throttles are account/stage-wide, not per user; per-user limi
 | Appointments | own: book, cancel, R | own: accept/reject/cancel/complete/no-show, R | all R; cancel |
 | Appointment `reason` | own | own | — |
 | Payments / refunds | own R; pay | — | all R; manual refund |
-| Report files (PDF) | own: upload, download, delete | download only if shared to own appointment in REQUESTED/CONFIRMED/COMPLETED | **never** |
+| Report files (PDF, JPG, PNG) | own: upload, download, delete | download only if shared to own appointment in REQUESTED/CONFIRMED/COMPLETED | **never** |
 | Report metadata | own (full) | shared ones (summary) | metadata only (no title/file name) |
 | Prescriptions | own R | own appointments: create/edit/revoke, R | metadata only (id, status, dates, ids) — no diagnosis, medicines or advice (B5, approved) |
 | Notifications | own | own | own |

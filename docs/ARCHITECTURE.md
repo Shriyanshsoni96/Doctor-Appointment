@@ -14,7 +14,7 @@ Both apps work the same way:
    - re-checks the user's account status, role and ownership,
    - validates the input,
    - applies the business rules,
-   - reads or writes **DynamoDB** (data) and issues short-lived links to **S3** (PDFs).
+   - reads or writes **DynamoDB** (data) and issues short-lived links to **S3** (report files).
 5. A **DynamoDB Stream** feeds an **event processor**, which creates in-app notifications, sends SES emails, pushes real-time updates over WebSocket and updates analytics.
 
 ```
@@ -49,7 +49,7 @@ Both apps work the same way:
      ▼              ▼
  ┌────────────────┐ ┌───────────────────┐ ┌──────────────────────────────────────────┐
  │event-processor │ │ report-finalizer  │ │ EventBridge Scheduler jobs (GSI4 queues) │
- │ notif + SES +  │ │ size + %PDF check │ │ holds · unanswered · refunds · uploads   │
+ │ notif + SES +  │ │ size + type check │ │ holds · unanswered · refunds · uploads   │
  │ WS push + stats│ └───────────────────┘ └──────────────────────────────────────────┘
  └────────────────┘     All functions → CloudWatch Logs / Metrics / Alarms, X-Ray
 ```
@@ -215,14 +215,14 @@ Client                     Backend                                     Razorpay
 **Upload (presigned PUT, approved for v1):**
 1. Client calls `POST /reports/upload-url` with `{fileName, contentType, sizeBytes, title}`.
 2. Backend enforces:
-   - `contentType == application/pdf`
+   - `contentType` is `application/pdf`, `image/jpeg` or `image/png`
    - `1 ≤ sizeBytes ≤ 5,242,880`
-   - file name ends with `.pdf`
+   - the file name extension matches the type (`.pdf`; `.jpg`/`.jpeg`; `.png`)
 3. Backend creates the report `PENDING_UPLOAD` (GSI4 `UPLOAD_PENDING`) and returns a **presigned PUT** valid **300 s**, with `Content-Type` **and `Content-Length` included in the signature**. S3 therefore rejects a body whose length differs from the declared, already-validated size. This signing behaviour will be verified with a test in Phase 5.
 4. Client PUTs the file directly to S3. The file never passes through Lambda.
 5. S3 `ObjectCreated` triggers **report-finalizer**, which re-checks (defence in depth):
    - `HeadObject` size ≤ 5 MB and equal to the declared size
-   - the first bytes are `%PDF-`
+   - the first bytes match the declared type: PDF `%PDF-`, JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A` (`matchesReportSignature` in `packages/shared`). This proves the file type, not that the file is free of malware; downloads are therefore always served as attachments
    - Pass → `AVAILABLE`. Fail → object deleted, report `REJECTED`.
 6. Abandoned uploads (no object after 15 min) are cleaned up by a scheduler job (GSI4 `UPLOAD_PENDING`).
 
@@ -237,7 +237,7 @@ Client                     Backend                                     Razorpay
 - Bucket policy denies non-TLS (`aws:SecureTransport=false`).
 - Versioning on; noncurrent versions expire after 30 days.
 - CORS allows only the web app's origin, methods `PUT`/`GET`.
-- Object keys look like `patients/{patientId}/reports/{reportId}.pdf`. They contain no names or titles, and are not secrets.
+- Object keys look like `patients/{patientId}/reports/{reportId}.{pdf|jpg|png}`; the extension comes from the validated type, never from the client's file name. They contain no names or titles, and are not secrets.
 
 ## 9. Notifications and real-time (D4, D5)
 
@@ -312,7 +312,7 @@ Client                     Backend                                     Razorpay
 | Rate limiting (D6) | API Gateway stage + per-method throttles; Cognito built-in auth throttles; reserved concurrency on webhook; WAF optional later |
 | Input safety | zod schemas, 64 KB body cap, DynamoDB expression values (no string-built queries) |
 | Web | React escaping + CSP (`frontend-web/src/lib/csp.ts`: connect-src limited to API/WebSocket/Cognito; `script-src 'unsafe-inline'` until nonce-based CSP in Phase 10); bearer tokens (no cookies → no CSRF) |
-| Mobile | Tokens in `expo-secure-store`; SQLite holds no PDFs unless the user downloads one; downloads saved in app-private storage |
+| Mobile | Tokens in `expo-secure-store`; SQLite holds no report files unless the user downloads one; downloads saved in app-private storage |
 | Secrets | Secrets Manager; `.env` git-ignored; `.env.example` committed with dummies |
 
 ## 13. Environments and configuration
