@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ACCOUNT_STATUSES, GENDERS, ROLES } from '../enums.js';
 import {
+  dateOfBirthSchema,
   expectedVersionSchema,
   isoDateSchema,
   isoDateTimeSchema,
@@ -17,7 +18,7 @@ export const updateMeRequestSchema = z
   .strictObject({
     name: personNameSchema.optional(),
     phone: phoneSchema.nullable().optional(),
-    dateOfBirth: isoDateSchema.nullable().optional(),
+    dateOfBirth: dateOfBirthSchema.nullable().optional(),
     gender: z.enum(GENDERS).nullable().optional(),
     expectedVersion: expectedVersionSchema,
   })

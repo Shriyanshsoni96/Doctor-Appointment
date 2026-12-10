@@ -92,6 +92,7 @@ GET /me → { data: { account: Account, doctorProfile?: DoctorProfile /* doctors
 ```
 `PATCH /me` body: `{ name?: string(2..80), phone?: E164 | null, dateOfBirth?: date | null, gender?: Gender | null, expectedVersion: number }` → `200 { data: Account }`.
 An absent field is left unchanged; `null` clears it (the attribute is removed and no longer returned). `name` is required on every account and cannot be cleared.
+`dateOfBirth` must be between `1900-01-01` and today's date in India (IST), otherwise `400 VALIDATION_ERROR`.
 Email changes are out of scope (Cognito attribute verification flow) — documented limitation.
 `doctorProfile` is returned from Phase 2, when `DOCTOR#/PUBLIC` items exist. A PATCH whose values equal the stored ones performs no write and returns the unchanged account (same `version`).
 

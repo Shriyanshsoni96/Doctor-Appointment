@@ -188,6 +188,8 @@ describe('PATCH /me', () => {
     ['name too short', { name: 'R', expectedVersion: 3 }],
     ['clearing the required name', { name: null, expectedVersion: 3 }],
     ['invalid date', { dateOfBirth: '2026-13-40', expectedVersion: 3 }],
+    ['date of birth in the future', { dateOfBirth: '2099-01-01', expectedVersion: 3 }],
+    ['date of birth before 1900', { dateOfBirth: '1899-12-31', expectedVersion: 3 }],
   ])('400 VALIDATION_ERROR — %s — and nothing is written', async (_label, body) => {
     const result = await handler(patchMe(body), lambdaContext);
     expect(result.statusCode).toBe(400);

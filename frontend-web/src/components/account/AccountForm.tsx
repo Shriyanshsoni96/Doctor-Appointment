@@ -7,10 +7,12 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import {
   ApiError,
+  DATE_OF_BIRTH_MIN,
   GENDERS,
-  isoDateSchema,
+  dateOfBirthSchema,
   personNameSchema,
   phoneSchema,
+  todayInIndia,
   type Account,
   type UpdateMeRequest,
 } from '@medicare/shared';
@@ -26,7 +28,7 @@ const blankToUndefined = (value: string) => (value.trim() === '' ? undefined : v
 const formSchema = z.object({
   name: personNameSchema,
   phone: z.string().transform(blankToUndefined).pipe(phoneSchema.optional()),
-  dateOfBirth: z.string().transform(blankToUndefined).pipe(isoDateSchema.optional()),
+  dateOfBirth: z.string().transform(blankToUndefined).pipe(dateOfBirthSchema.optional()),
   gender: z
     .union([z.enum(GENDERS), z.literal('')])
     .transform((value) => (value === '' ? undefined : value)),
@@ -229,6 +231,8 @@ export function AccountForm() {
           <Field
             label="Date of birth"
             type="date"
+            min={DATE_OF_BIRTH_MIN}
+            max={todayInIndia()}
             error={errors.dateOfBirth?.message}
             {...form.register('dateOfBirth')}
           />

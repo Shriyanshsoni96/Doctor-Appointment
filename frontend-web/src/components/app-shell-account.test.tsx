@@ -291,6 +291,24 @@ describe('AccountForm (GET /me, PATCH /me)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This account is disabled');
   });
 
+  it('rejects an impossible date of birth before calling the API', async () => {
+    const fetchImpl = mockApi(jsonResponse(200, { data: { account } }));
+    const { user } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    const dateOfBirth = await screen.findByLabelText('Date of birth');
+    await user.type(dateOfBirth, '2099-01-01');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Date of birth cannot be in the future')).toBeInTheDocument();
+
+    await user.clear(dateOfBirth);
+    await user.type(dateOfBirth, '1899-12-31');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Enter a date from 1900 onwards')).toBeInTheDocument();
+    expect(fetchImpl).toHaveBeenCalledTimes(1); // only the initial GET
+  });
+
   it('shows a generic message for non-API failures and a load error', async () => {
     const fetchImpl = mockApi(jsonResponse(500, {}));
     renderWithProviders(<AccountForm />, { auth: fakeAuthClient(patient), fetchImpl });

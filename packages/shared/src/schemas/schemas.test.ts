@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  dateOfBirthSchema,
   emailSchema,
   entityIdSchema,
   isoDateTimeSchema,
   paginationQuerySchema,
   paiseSchema,
   phoneSchema,
+  todayInIndia,
 } from './common.js';
 import { updateMeRequestSchema } from './account.js';
 
@@ -46,6 +48,30 @@ describe('common schemas', () => {
     });
     expect(paginationQuerySchema.safeParse({ limit: '51' }).success).toBe(false);
     expect(paginationQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+  });
+});
+
+describe('dateOfBirthSchema', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('accepts 1900-01-01 up to today and rejects anything outside', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-10T12:00:00Z') });
+    for (const valid of ['1900-01-01', '2000-02-29', '2026-12-10']) {
+      expect(dateOfBirthSchema.safeParse(valid).success, valid).toBe(true);
+    }
+    for (const invalid of ['0001-01-01', '1899-12-31', '2026-12-11', '2099-01-01', '2001-02-29']) {
+      expect(dateOfBirthSchema.safeParse(invalid).success, invalid).toBe(false);
+    }
+  });
+
+  it('"today" changes at midnight in India, whatever the machine time zone', () => {
+    expect(todayInIndia(new Date('2026-12-09T18:29:59Z'))).toBe('2026-12-09');
+    expect(todayInIndia(new Date('2026-12-09T18:30:00Z'))).toBe('2026-12-10');
+
+    vi.useFakeTimers({ now: new Date('2026-12-09T18:29:59Z') });
+    expect(dateOfBirthSchema.safeParse('2026-12-10').success).toBe(false);
+    vi.setSystemTime(new Date('2026-12-09T18:30:00Z'));
+    expect(dateOfBirthSchema.safeParse('2026-12-10').success).toBe(true);
   });
 });
 

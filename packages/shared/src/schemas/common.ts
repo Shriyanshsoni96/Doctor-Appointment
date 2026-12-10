@@ -17,6 +17,26 @@ export const isoDateTimeSchema = z.iso.datetime();
 /** Calendar date, e.g. 2026-12-10. */
 export const isoDateSchema = z.iso.date();
 
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+
+/**
+ * Today's calendar date in India (PRD: single time zone, IST). Uses the fixed UTC+05:30 offset
+ * (India has no daylight saving), so the result never depends on the device or server time zone.
+ */
+export function todayInIndia(now: Date = new Date()): string {
+  return new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export const DATE_OF_BIRTH_MIN = '1900-01-01';
+
+/**
+ * Date of birth: 1900-01-01 up to today in India. Dates stay `YYYY-MM-DD` strings, which sort
+ * chronologically; converting them to a Date could shift the day between time zones.
+ */
+export const dateOfBirthSchema = isoDateSchema
+  .refine((date) => date >= DATE_OF_BIRTH_MIN, { error: 'Enter a date from 1900 onwards' })
+  .refine((date) => date <= todayInIndia(), { error: 'Date of birth cannot be in the future' });
+
 /** Money in integer paise (₹1 = 100 paise). Upper bound ₹1,00,000 protects against typos. */
 export const paiseSchema = z.number().int().nonnegative().max(10_000_000);
 
