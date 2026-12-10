@@ -18,7 +18,8 @@ export const codeSchema = z
   .trim()
   .regex(/^\d{6,8}$/, 'Enter the code from the email');
 
-const optionalPhone = z
+/** Text input where blank means "no phone number". */
+export const optionalPhone = z
   .string()
   .trim()
   .transform((value) => (value === '' ? undefined : value))

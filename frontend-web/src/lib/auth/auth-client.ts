@@ -43,6 +43,8 @@ export interface AuthClient {
   requestPasswordReset(email: string): Promise<void>;
   confirmPasswordReset(email: string, code: string, newPassword: string): Promise<void>;
   getSession(): Promise<Session | null>;
+  /** Fetches new tokens even if the current ones are still valid (after a role was added). */
+  refreshSession(): Promise<Session | null>;
   getIdToken(): Promise<string | null>;
   signOut(): Promise<void>;
 }

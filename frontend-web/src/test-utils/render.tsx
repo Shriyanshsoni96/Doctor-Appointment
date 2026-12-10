@@ -27,6 +27,7 @@ export function fakeAuthClient(session: Session | null = null): FakeAuthClient {
     requestPasswordReset: vi.fn<AuthClient['requestPasswordReset']>().mockResolvedValue(undefined),
     confirmPasswordReset: vi.fn<AuthClient['confirmPasswordReset']>().mockResolvedValue(undefined),
     getSession: vi.fn<AuthClient['getSession']>().mockResolvedValue(session),
+    refreshSession: vi.fn<AuthClient['refreshSession']>().mockResolvedValue(session),
     getIdToken: vi.fn<AuthClient['getIdToken']>().mockResolvedValue(session ? ID_TOKEN : null),
     signOut: vi.fn<AuthClient['signOut']>().mockResolvedValue(undefined),
   };

@@ -3,8 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import type { Role } from '@medicare/shared';
-import { Alert } from '@/components/ui/Alert';
-import { Button } from '@/components/ui/Button';
+import { CompleteSignUp } from '@/components/auth/CompleteSignUp';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { HOME_FOR_ROLE } from '@/lib/auth/roles';
 
@@ -34,10 +33,7 @@ export function RequireRole({
   if (auth.status === 'signedIn' && role === null) {
     return (
       <main className="mx-auto flex max-w-md flex-col gap-4 px-6 py-16">
-        <Alert>Your account has no role assigned. Please contact support.</Alert>
-        <Button variant="secondary" onClick={() => void auth.signOut()}>
-          Sign out
-        </Button>
+        <CompleteSignUp />
       </main>
     );
   }

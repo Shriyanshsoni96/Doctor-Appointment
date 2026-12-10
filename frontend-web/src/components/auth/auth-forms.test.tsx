@@ -90,14 +90,13 @@ describe('SignInForm', () => {
     expect(await screen.findByText(new RegExp(text))).toBeInTheDocument();
   });
 
-  it('reports a signed-in account that has no role', async () => {
-    const auth = fakeAuthClient();
+  it('reports a sign-in whose session cannot be read', async () => {
+    const auth = fakeAuthClient(); // sign-in succeeds, but getSession() stays null
     const { user, router } = renderWithProviders(<SignInForm />, { auth });
-    auth.getSession.mockResolvedValue({ userId: 'u1', email: undefined, role: null });
     await user.type(screen.getByLabelText('Email'), 'riya@example.com');
     await user.type(screen.getByLabelText('Password'), 'x');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('no role');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
     expect(router.replace).not.toHaveBeenCalled();
   });
 

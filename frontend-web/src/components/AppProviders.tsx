@@ -25,6 +25,7 @@ const unconfiguredAuthClient: AuthClient = {
   requestPasswordReset: notConfigured,
   confirmPasswordReset: notConfigured,
   getSession: () => Promise.resolve(null),
+  refreshSession: () => Promise.resolve(null),
   getIdToken: () => Promise.resolve(null),
   signOut: () => Promise.resolve(),
 };

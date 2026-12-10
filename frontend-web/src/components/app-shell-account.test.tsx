@@ -58,7 +58,7 @@ describe('AppShell / role guard (UI only; the API enforces roles)', () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'));
   });
 
-  it('explains when the account has no role, and offers sign-out', async () => {
+  it('shows no private content to a user without a role, and offers sign-out', async () => {
     const auth = fakeAuthClient({ ...patient, role: null });
     const { user } = renderWithProviders(
       <AppShell roles={['PATIENT']}>
@@ -66,7 +66,9 @@ describe('AppShell / role guard (UI only; the API enforces roles)', () => {
       </AppShell>,
       { auth },
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent('no role assigned');
+    // The setup request fails here (no network in tests); see complete-sign-up.test.tsx.
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not finish setting up');
+    expect(screen.queryByText('private')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(auth.signOut).toHaveBeenCalled();
   });

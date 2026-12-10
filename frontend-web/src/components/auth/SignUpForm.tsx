@@ -10,7 +10,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { useAuth } from '@/lib/auth/AuthProvider';
-import { authErrorMessage } from '@/lib/auth/errors';
+import { authErrorMessage, confirmErrorMessage, isSetupInterrupted } from '@/lib/auth/errors';
 import {
   codeSchema,
   signUpFormSchema,
@@ -20,15 +20,29 @@ import {
 
 const confirmSchema = z.object({ email: emailSchema, code: codeSchema });
 
-type Stage = { name: 'form' } | { name: 'confirm'; email: string } | { name: 'done' };
+type Stage =
+  { name: 'form' } | { name: 'confirm'; email: string } | { name: 'done'; interrupted: boolean };
 
 /**
  * Patient self sign-up → 6-digit email code → confirmed. On confirmation, the Cognito
  * PostConfirmation trigger creates the PATIENT account (backend); the UI only collects input.
+ * If the trigger fails, the email is confirmed anyway and the setup is finished at sign-in.
  */
 export function SignUpForm() {
   const [stage, setStage] = useState<Stage>({ name: 'form' });
 
+  if (stage.name === 'done' && stage.interrupted) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Alert tone="info">
+          Your email is confirmed. Sign in to finish setting up your account.
+        </Alert>
+        <Link href="/sign-in" className="text-sm text-teal-700 hover:underline dark:text-teal-400">
+          Sign in
+        </Link>
+      </div>
+    );
+  }
   if (stage.name === 'done') {
     return (
       <Alert tone="success">
@@ -41,7 +55,12 @@ export function SignUpForm() {
     );
   }
   if (stage.name === 'confirm') {
-    return <ConfirmStep email={stage.email} onDone={() => setStage({ name: 'done' })} />;
+    return (
+      <ConfirmStep
+        email={stage.email}
+        onDone={(interrupted) => setStage({ name: 'done', interrupted })}
+      />
+    );
   }
   return (
     <DetailsStep
@@ -134,7 +153,7 @@ function DetailsStep({
   );
 }
 
-function ConfirmStep({ email, onDone }: { email: string; onDone: () => void }) {
+function ConfirmStep({ email, onDone }: { email: string; onDone: (interrupted: boolean) => void }) {
   const { client } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(
@@ -150,9 +169,10 @@ function ConfirmStep({ email, onDone }: { email: string; onDone: () => void }) {
     setError(null);
     try {
       await client.confirmSignUp(values.email, values.code);
-      onDone();
+      onDone(false);
     } catch (e) {
-      setError(authErrorMessage(e));
+      if (isSetupInterrupted(e)) onDone(true);
+      else setError(confirmErrorMessage(e));
     }
   }
 

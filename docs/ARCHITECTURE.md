@@ -293,6 +293,7 @@ Client                     Backend                                     Razorpay
 ## 11. Web application (D3, D11)
 - Next.js App Router, TypeScript.
 - Route groups: `(auth)`, `(patient)`, `(doctor)`, `(admin)`. Doctors have the full web experience; Admin exists only on the web.
+- **Signed in without a role** (interrupted sign-up, §4): `CompleteSignUp` replaces the page or sign-in form. It calls `POST /me/complete-sign-up` once, forces a token refresh to receive the role, and continues. Temporary failures keep the session and offer "Try again"; a refusal offers only sign-out; details the server could not store are asked for again. The mobile app must do the same in Phase 9.
 - Data pages are client-rendered behind auth. TanStack Query caches data; WebSocket events invalidate queries.
 - Recharts for the admin dashboard.
 - Security headers in `next.config` (CSP allowing `checkout.razorpay.com`, HSTS, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`).

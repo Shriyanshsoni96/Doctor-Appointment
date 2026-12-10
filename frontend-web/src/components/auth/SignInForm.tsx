@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
+import { CompleteSignUp } from '@/components/auth/CompleteSignUp';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -47,7 +48,8 @@ export function SignInForm() {
       const step = await run();
       if (step === 'DONE') {
         const session = await auth.refresh();
-        if (!session?.role) setError('Your account has no role yet. Please contact support.');
+        // Signed in without a role is handled below by CompleteSignUp.
+        if (!session) setError(authErrorMessage(null));
         return;
       }
       setStage(
@@ -64,6 +66,8 @@ export function SignInForm() {
       setError(authErrorMessage(e));
     }
   }
+
+  if (auth.status === 'signedIn' && auth.session.role === null) return <CompleteSignUp />;
 
   return (
     <div className="flex flex-col gap-5">

@@ -290,6 +290,19 @@ describe('Amplify auth client', () => {
     });
   });
 
+  it('refreshSession forces new tokens and reports a failed refresh', async () => {
+    amplify.fetchAuthSession.mockResolvedValue({
+      tokens: { idToken: { payload: { sub: 'u1', 'cognito:groups': ['PATIENT'] } } },
+    });
+    expect(await amplifyAuthClient.refreshSession()).toMatchObject({ role: 'PATIENT' });
+    expect(amplify.fetchAuthSession).toHaveBeenLastCalledWith({ forceRefresh: true });
+    await amplifyAuthClient.getSession();
+    expect(amplify.fetchAuthSession).toHaveBeenLastCalledWith({ forceRefresh: false });
+
+    amplify.fetchAuthSession.mockRejectedValue(new Error('offline'));
+    await expect(amplifyAuthClient.refreshSession()).rejects.toThrow('offline');
+  });
+
   it('returns no session or token when signed out', async () => {
     amplify.fetchAuthSession.mockResolvedValue({});
     expect(await amplifyAuthClient.getSession()).toBeNull();

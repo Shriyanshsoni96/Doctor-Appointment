@@ -51,6 +51,17 @@ export function toSignInStep(output: SignInOutput): SignInStep {
   }
 }
 
+async function readSession(forceRefresh: boolean): Promise<Session | null> {
+  const { tokens } = await fetchAuthSession({ forceRefresh });
+  const payload = tokens?.idToken?.payload;
+  if (!payload?.sub) return null;
+  return {
+    userId: payload.sub,
+    email: typeof payload.email === 'string' ? payload.email : undefined,
+    role: roleFromGroups(payload['cognito:groups']),
+  };
+}
+
 export const amplifyAuthClient: AuthClient = {
   async signInWithPassword(email, password) {
     return toSignInStep(await signIn({ username: email, password }));
@@ -96,16 +107,9 @@ export const amplifyAuthClient: AuthClient = {
     await confirmResetPassword({ username: email, confirmationCode: code, newPassword });
   },
 
-  async getSession(): Promise<Session | null> {
-    const { tokens } = await fetchAuthSession();
-    const payload = tokens?.idToken?.payload;
-    if (!payload?.sub) return null;
-    return {
-      userId: payload.sub,
-      email: typeof payload.email === 'string' ? payload.email : undefined,
-      role: roleFromGroups(payload['cognito:groups']),
-    };
-  },
+  getSession: () => readSession(false),
+
+  refreshSession: () => readSession(true),
 
   async getIdToken() {
     // Amplify refreshes expired tokens with the refresh token automatically.
