@@ -33,7 +33,13 @@ export interface AccountRecord {
 
 /** Fields a user may change on their own account (PATCH /me). */
 export type ProfileField = 'name' | 'phone' | 'dateOfBirth' | 'gender';
-export type ProfileChanges = Partial<Pick<AccountRecord, ProfileField>>;
+/** `null` removes an optional attribute; an absent (or undefined) field is left unchanged. */
+export interface ProfileChanges {
+  name?: string | undefined;
+  phone?: string | null | undefined;
+  dateOfBirth?: string | null | undefined;
+  gender?: Gender | null | undefined;
+}
 
 export type CreateResult = 'CREATED' | 'EXISTS';
 export type UpdateResult = 'UPDATED' | 'CONFLICT';
@@ -177,7 +183,15 @@ export class AccountRepository implements AccountStore {
     const fields = (Object.keys(changes) as ProfileField[]).filter(
       (field) => changes[field] !== undefined,
     );
-    for (const field of fields) set(field, changes[field]);
+    const removes: string[] = [];
+    for (const field of fields) {
+      if (changes[field] === null) {
+        names[`#${field}`] = field;
+        removes.push(`#${field}`);
+      } else {
+        set(field, changes[field]);
+      }
+    }
     if (changes.name !== undefined) {
       const lower = nameLower(changes.name);
       set('nameLower', lower);
@@ -192,7 +206,9 @@ export class AccountRepository implements AccountStore {
               Update: {
                 TableName: this.tableName,
                 Key: keys.account(current.userId),
-                UpdateExpression: `SET ${sets.join(', ')}`,
+                UpdateExpression:
+                  `SET ${sets.join(', ')}` +
+                  (removes.length > 0 ? ` REMOVE ${removes.join(', ')}` : ''),
                 ConditionExpression: 'attribute_exists(PK) AND #version = :expected',
                 ExpressionAttributeNames: names,
                 ExpressionAttributeValues: values,

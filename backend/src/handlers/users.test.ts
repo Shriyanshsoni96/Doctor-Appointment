@@ -186,12 +186,24 @@ describe('PATCH /me', () => {
     ['no field to update', { expectedVersion: 3 }],
     ['invalid phone', { phone: '98123', expectedVersion: 3 }],
     ['name too short', { name: 'R', expectedVersion: 3 }],
+    ['clearing the required name', { name: null, expectedVersion: 3 }],
     ['invalid date', { dateOfBirth: '2026-13-40', expectedVersion: 3 }],
   ])('400 VALIDATION_ERROR — %s — and nothing is written', async (_label, body) => {
     const result = await handler(patchMe(body), lambdaContext);
     expect(result.statusCode).toBe(400);
     expect(parse(result.body).error?.code).toBe('VALIDATION_ERROR');
     expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+  });
+
+  it('null clears an optional field and the response no longer contains it', async () => {
+    ddb.on(GetCommand).resolves({
+      Item: storedAccount(PATIENT_SUB, 'PATIENT', { phone: '+919812345678', gender: 'FEMALE' }),
+    });
+    ddb.on(TransactWriteCommand).resolves({});
+    const result = await handler(patchMe({ phone: null, expectedVersion: 3 }), lambdaContext);
+    expect(result.statusCode).toBe(200);
+    expect(parse(result.body).data).toMatchObject({ gender: 'FEMALE', version: 4 });
+    expect(parse(result.body).data).not.toHaveProperty('phone');
   });
 
   it('400 for malformed JSON', async () => {

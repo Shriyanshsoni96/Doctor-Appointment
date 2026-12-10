@@ -90,7 +90,8 @@ Account = { id, role: "ADMIN"|"DOCTOR"|"PATIENT", status: "ACTIVE"|"DISABLED", e
             version, createdAt, updatedAt }
 GET /me → { data: { account: Account, doctorProfile?: DoctorProfile /* doctors only */ } }
 ```
-`PATCH /me` body: `{ name?: string(2..80), phone?: E164, dateOfBirth?: date, gender?, expectedVersion: number }` → `200 { data: Account }`.
+`PATCH /me` body: `{ name?: string(2..80), phone?: E164 | null, dateOfBirth?: date | null, gender?: Gender | null, expectedVersion: number }` → `200 { data: Account }`.
+An absent field is left unchanged; `null` clears it (the attribute is removed and no longer returned). `name` is required on every account and cannot be cleared.
 Email changes are out of scope (Cognito attribute verification flow) — documented limitation.
 `doctorProfile` is returned from Phase 2, when `DOCTOR#/PUBLIC` items exist. A PATCH whose values equal the stored ones performs no write and returns the unchanged account (same `version`).
 

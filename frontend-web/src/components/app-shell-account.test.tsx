@@ -140,6 +140,37 @@ describe('AccountForm (GET /me, PATCH /me)', () => {
     });
   });
 
+  it('clears emptied optional fields by sending null', async () => {
+    const stored = {
+      ...account,
+      phone: '+919812345678',
+      dateOfBirth: '1990-05-01',
+      gender: 'FEMALE' as const,
+    };
+    const fetchImpl = mockApi(
+      jsonResponse(200, { data: { account: stored } }),
+      jsonResponse(200, { data: { ...account, version: 4 } }),
+    );
+    const { user } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    await user.clear(await screen.findByLabelText('Mobile number'));
+    await user.clear(screen.getByLabelText('Date of birth'));
+    await user.selectOptions(screen.getByLabelText('Gender'), '');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Your details were saved.')).toBeInTheDocument();
+    expect(JSON.parse(fetchImpl.mock.calls[1]?.[1]?.body as string)).toEqual({
+      name: 'Riya Shah',
+      phone: null,
+      dateOfBirth: null,
+      gender: null,
+      expectedVersion: 3,
+    });
+    expect(screen.getByLabelText('Mobile number')).toHaveValue('');
+  });
+
   it('on 409 VERSION_CONFLICT loads the server copy and asks the user to review', async () => {
     const fetchImpl = mockApi(
       jsonResponse(200, { data: { account } }),

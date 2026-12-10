@@ -326,6 +326,18 @@ describe('AccountRepository', () => {
       });
     });
 
+    it('null removes the attribute; the audit item still names the field', async () => {
+      ddb.on(TransactWriteCommand).resolves({});
+      await repo.updateProfile(account, { phone: null, gender: 'OTHER' }, ctx);
+      const items = ddb.commandCalls(TransactWriteCommand)[0]?.args[0].input.TransactItems ?? [];
+      expect(items[0]?.Update?.UpdateExpression).toBe(
+        'SET #version = :next, #updatedAt = :updatedAt, #gender = :gender REMOVE #phone',
+      );
+      expect(items[0]?.Update?.ExpressionAttributeNames).toMatchObject({ '#phone': 'phone' });
+      expect(items[0]?.Update?.ExpressionAttributeValues).not.toHaveProperty(':phone');
+      expect(items[1]?.Put?.Item).toMatchObject({ fields: ['phone', 'gender'] });
+    });
+
     it('never sends undefined values', async () => {
       ddb.on(TransactWriteCommand).resolves({});
       await repo.updateProfile(account, { phone: undefined, gender: 'OTHER' }, ctx);

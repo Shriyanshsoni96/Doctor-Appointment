@@ -12,7 +12,7 @@ import type {
   UpdateResult,
 } from '../repositories/account-repository.js';
 import type { WriteContext } from '../repositories/audit-feed.js';
-import { AccountService } from './account-service.js';
+import { AccountService, applyProfileChanges } from './account-service.js';
 
 const NOW = '2026-12-06T10:00:00.000Z';
 const clock = fixedClock(NOW);
@@ -51,8 +51,7 @@ class FakeStore implements AccountStore {
     const latest = this.items.get(current.userId);
     if (latest?.version !== current.version) return Promise.resolve('CONFLICT');
     this.items.set(current.userId, {
-      ...latest,
-      ...changes,
+      ...applyProfileChanges(latest, changes),
       version: latest.version + 1,
       updatedAt: ctx.at,
     });
@@ -127,6 +126,27 @@ describe('AccountService', () => {
       });
       expect(updated).toMatchObject({ phone: '+919812345678', version: 4, updatedAt: NOW });
       expect(store.items.get(PATIENT_SUB)?.version).toBe(4);
+    });
+
+    it('clears optional fields sent as null and keeps the others', async () => {
+      store.items.set(
+        PATIENT_SUB,
+        makeAccount(PATIENT_SUB, 'PATIENT', { phone: '+919812345678', gender: 'FEMALE' }),
+      );
+      const updated = await service.updateMe(patient, { phone: null, expectedVersion: 3 }, {});
+      expect(store.writes[0]?.changes).toEqual({ phone: null });
+      expect(updated.phone).toBeUndefined();
+      expect(updated).toMatchObject({ gender: 'FEMALE', version: 4 });
+    });
+
+    it('clearing a field that is already empty writes nothing', async () => {
+      const result = await service.updateMe(
+        patient,
+        { phone: null, dateOfBirth: null, gender: null, expectedVersion: 3 },
+        {},
+      );
+      expect(store.writes).toHaveLength(0);
+      expect(result.version).toBe(3);
     });
 
     it('skips the write entirely when nothing changed', async () => {

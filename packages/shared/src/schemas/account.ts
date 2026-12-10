@@ -9,13 +9,16 @@ import {
   userIdSchema,
 } from './common.js';
 
-/** `PATCH /me` request body (API_SPEC §4.1). Unknown fields are rejected. */
+/**
+ * `PATCH /me` request body (API_SPEC §4.1). Unknown fields are rejected.
+ * An absent field is left unchanged; `null` clears an optional field. `name` cannot be cleared.
+ */
 export const updateMeRequestSchema = z
   .strictObject({
     name: personNameSchema.optional(),
-    phone: phoneSchema.optional(),
-    dateOfBirth: isoDateSchema.optional(),
-    gender: z.enum(GENDERS).optional(),
+    phone: phoneSchema.nullable().optional(),
+    dateOfBirth: isoDateSchema.nullable().optional(),
+    gender: z.enum(GENDERS).nullable().optional(),
     expectedVersion: expectedVersionSchema,
   })
   .refine(

@@ -33,6 +33,22 @@ export interface Caller {
 
 const PROFILE_FIELDS: readonly ProfileField[] = ['name', 'phone', 'dateOfBirth', 'gender'];
 
+/** The account after a successful update: absent fields are kept, `null` fields are cleared. */
+export function applyProfileChanges(
+  current: AccountRecord,
+  changes: ProfileChanges,
+): AccountRecord {
+  const keepOrClear = <T>(change: T | null | undefined, existing: T | undefined) =>
+    change === undefined ? existing : (change ?? undefined);
+  return {
+    ...current,
+    name: changes.name ?? current.name,
+    phone: keepOrClear(changes.phone, current.phone),
+    dateOfBirth: keepOrClear(changes.dateOfBirth, current.dateOfBirth),
+    gender: keepOrClear(changes.gender, current.gender),
+  };
+}
+
 function versionConflict(current: AccountRecord): AppError {
   return new AppError(
     'VERSION_CONFLICT',
@@ -61,7 +77,8 @@ export class AccountService {
     const changes: ProfileChanges = {};
     for (const field of PROFILE_FIELDS) {
       const value = body[field];
-      if (value !== undefined && value !== current[field]) {
+      // A missing attribute equals null, so clearing an empty field is not a change.
+      if (value !== undefined && value !== (current[field] ?? null)) {
         Object.assign(changes, { [field]: value });
       }
     }
@@ -75,7 +92,11 @@ export class AccountService {
       // Lost a race with another write: report the server copy so the client can merge.
       throw versionConflict((await this.accounts.getAccount(caller.userId)) ?? current);
     }
-    return { ...current, ...changes, version: current.version + 1, updatedAt: at };
+    return {
+      ...applyProfileChanges(current, changes),
+      version: current.version + 1,
+      updatedAt: at,
+    };
   }
 
   /**

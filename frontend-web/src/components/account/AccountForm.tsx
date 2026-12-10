@@ -41,6 +41,10 @@ const GENDER_LABEL: Record<(typeof GENDERS)[number], string> = {
   UNDISCLOSED: 'Prefer not to say',
 };
 
+/** Blank + something stored = clear it (null). Blank + nothing stored = leave the field out. */
+const valueOrClear = <T,>(value: T | undefined, stored: T | undefined) =>
+  value ?? (stored === undefined ? undefined : null);
+
 function toFormInput(account: Account): FormInput {
   return {
     name: account.name,
@@ -104,9 +108,9 @@ export function AccountForm() {
     setNotice(null);
     save.mutate({
       name: values.name,
-      ...(values.phone ? { phone: values.phone } : {}),
-      ...(values.dateOfBirth ? { dateOfBirth: values.dateOfBirth } : {}),
-      ...(values.gender ? { gender: values.gender } : {}),
+      phone: valueOrClear(values.phone, account.phone),
+      dateOfBirth: valueOrClear(values.dateOfBirth, account.dateOfBirth),
+      gender: valueOrClear(values.gender, account.gender),
       expectedVersion: account.version,
     });
   }

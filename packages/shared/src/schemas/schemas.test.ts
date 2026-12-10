@@ -64,6 +64,16 @@ describe('updateMeRequestSchema', () => {
     expect(updateMeRequestSchema.safeParse({ expectedVersion: 1 }).success).toBe(false);
   });
 
+  it.each(['phone', 'dateOfBirth', 'gender'])('accepts null to clear %s', (field) => {
+    const result = updateMeRequestSchema.safeParse({ [field]: null, expectedVersion: 1 });
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ [field]: null, expectedVersion: 1 });
+  });
+
+  it('does not allow the name to be cleared', () => {
+    expect(updateMeRequestSchema.safeParse({ name: null, expectedVersion: 1 }).success).toBe(false);
+  });
+
   it('rejects unknown fields such as role (no privilege escalation via profile update)', () => {
     const result = updateMeRequestSchema.safeParse({
       name: 'Riya Shah',
