@@ -1,4 +1,4 @@
-import { renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Account } from '@medicare/shared';
 import { useApi } from '@/lib/api/ApiProvider';
@@ -10,7 +10,7 @@ import {
   jsonResponse,
   renderWithProviders,
 } from '@/test-utils/render';
-import { AccountForm } from './account/AccountForm';
+import { AccountForm, ME_QUERY_KEY } from './account/AccountForm';
 import { AppShell } from './layout/AppShell';
 import { DashboardPlaceholder } from './layout/DashboardPlaceholder';
 
@@ -171,7 +171,7 @@ describe('AccountForm (GET /me, PATCH /me)', () => {
     expect(screen.getByLabelText('Mobile number')).toHaveValue('');
   });
 
-  it('on 409 VERSION_CONFLICT loads the server copy and asks the user to review', async () => {
+  it('on 409 VERSION_CONFLICT keeps the edit, shows the saved value and lets the user discard', async () => {
     const fetchImpl = mockApi(
       jsonResponse(200, { data: { account } }),
       jsonResponse(409, {
@@ -192,6 +192,80 @@ describe('AccountForm (GET /me, PATCH /me)', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText(/changed elsewhere/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Full name')).toHaveValue('Riya S');
+    expect(screen.getByText('Full name: Riya Mehta')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Discard my edits' }));
+    expect(screen.getByLabelText('Full name')).toHaveValue('Riya Mehta');
+    expect(screen.queryByText(/changed elsewhere/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  it('a background reload keeps unsaved edits; saving reports the conflict, then merges', async () => {
+    const elsewhere = { ...account, phone: '+919900000000', version: 5 };
+    const fetchImpl = mockApi(
+      jsonResponse(200, { data: { account } }),
+      jsonResponse(200, { data: { account: elsewhere } }), // background reload
+      jsonResponse(409, {
+        error: {
+          code: 'VERSION_CONFLICT',
+          message: 'changed',
+          details: { current: elsewhere },
+          requestId: 'r1',
+        },
+      }),
+      jsonResponse(200, { data: { ...elsewhere, name: 'Riya S', version: 6 } }),
+    );
+    const { user, queryClient } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    const name = await screen.findByLabelText('Full name');
+    await user.clear(name);
+    await user.type(name, 'Riya S');
+
+    await act(() => queryClient.refetchQueries({ queryKey: ME_QUERY_KEY }));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(name).toHaveValue('Riya S');
+
+    const bodyOf = (call: number) =>
+      JSON.parse(fetchImpl.mock.calls[call]?.[1]?.body as string) as Record<string, unknown>;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/kept your unsaved edits/)).toBeInTheDocument();
+    // The version the edits started from — not the reloaded one, which would hide the conflict.
+    expect(bodyOf(2).expectedVersion).toBe(3);
+    expect(name).toHaveValue('Riya S');
+    expect(screen.getByLabelText('Mobile number')).toHaveValue('+919900000000');
+    expect(screen.queryByText('Currently saved:')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Your details were saved.')).toBeInTheDocument();
+    expect(bodyOf(3)).toEqual({ name: 'Riya S', phone: '+919900000000', expectedVersion: 5 });
+  });
+
+  it('a failed background reload keeps the form and its unsaved edits', async () => {
+    const fetchImpl = mockApi(jsonResponse(200, { data: { account } }), jsonResponse(500, {}));
+    const { user, queryClient } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    await user.type(await screen.findByLabelText('Full name'), ' Mehta');
+    await act(() => queryClient.refetchQueries({ queryKey: ME_QUERY_KEY }));
+    expect(queryClient.getQueryState(ME_QUERY_KEY)?.status).toBe('error');
+    expect(screen.getByLabelText('Full name')).toHaveValue('Riya Shah Mehta');
+  });
+
+  it('a background reload refreshes a form without unsaved edits', async () => {
+    const fetchImpl = mockApi(
+      jsonResponse(200, { data: { account } }),
+      jsonResponse(200, { data: { account: { ...account, name: 'Riya Mehta', version: 4 } } }),
+    );
+    const { queryClient } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    expect(await screen.findByDisplayValue('Riya Shah')).toBeInTheDocument();
+    await act(() => queryClient.refetchQueries({ queryKey: ME_QUERY_KEY }));
     expect(await screen.findByDisplayValue('Riya Mehta')).toBeInTheDocument();
   });
 
