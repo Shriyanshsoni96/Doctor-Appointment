@@ -98,6 +98,7 @@ Scope follows the approved 14-step Phase 0 instruction list:
 - Web: Next.js scaffold, auth screens (sign-up, code confirm, password and email-OTP sign-in, forgot password), role layouts, account page. React Testing Library + first Playwright test.
 - **Approval gate:** first `sam deploy` to `dev`.
 - **Status (2026-12-06):** steps 1–7 done and committed; **step 8 (first deploy) awaits approval.** Delivered: data layer (keys, account repository, audit + feed in every transaction), `users` Lambda (`GET/PATCH /me`) with router + CORS preflight, PostConfirmation trigger, `seed-admin` script, SAM template (`sam validate --lint` + `sam build` pass offline), esbuild bundling, web auth screens + role layouts + account page + CSP, Postman Me folder, `docs/DEPLOYMENT.md`.
+- **Added 2026-12-10:** `POST /me/complete-sign-up` finishes interrupted sign-ups (ARCHITECTURE §4). Phase 2 must create doctors through `createOrGetUser()`, which marks them `ADMIN_INVITE`.
 - **Carried into Phase 2:** when a DOCTOR changes their name via `PATCH /me`, the same transaction must update `DOCTOR#/PUBLIC` (DATABASE §3.1); `GET /me` adds `doctorProfile`.
 
 ### Phase 2 — Doctors & availability

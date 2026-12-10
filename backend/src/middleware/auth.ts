@@ -21,6 +21,14 @@ export interface AuthContext {
   email: string | undefined;
 }
 
+/** A verified token holder whose role and account have NOT been checked. */
+export interface VerifiedIdentity {
+  userId: string;
+  /** Cognito username, for admin API calls about this user. */
+  username: string | undefined;
+  email: string | undefined;
+}
+
 export interface AuthOptions {
   /** Cognito app client id; when set, the `aud` claim must match. */
   expectedAudience?: string | undefined;
@@ -52,10 +60,10 @@ function readClaims(event: Pick<APIGatewayProxyEvent, 'requestContext'>): Claims
   return typeof claims === 'object' && claims !== null ? (claims as Claims) : undefined;
 }
 
-export function getAuthContext(
+function verifyClaims(
   event: Pick<APIGatewayProxyEvent, 'requestContext'>,
-  options: AuthOptions = {},
-): AuthContext {
+  options: AuthOptions,
+): { claims: Claims; identity: VerifiedIdentity } {
   const claims = readClaims(event);
   if (!claims) throw unauthenticated();
 
@@ -69,6 +77,31 @@ export function getAuthContext(
     throw unauthenticated('Token was issued for a different application');
   }
 
+  const username = claims['cognito:username'];
+  return {
+    claims,
+    identity: {
+      userId: sub.data,
+      username: typeof username === 'string' && username !== '' ? username : undefined,
+      email: typeof claims.email === 'string' ? claims.email : undefined,
+    },
+  };
+}
+
+/** Token checks only. For `access: 'identity'` routes; everything else needs getAuthContext. */
+export function getVerifiedIdentity(
+  event: Pick<APIGatewayProxyEvent, 'requestContext'>,
+  options: AuthOptions = {},
+): VerifiedIdentity {
+  return verifyClaims(event, options).identity;
+}
+
+export function getAuthContext(
+  event: Pick<APIGatewayProxyEvent, 'requestContext'>,
+  options: AuthOptions = {},
+): AuthContext {
+  const { claims, identity } = verifyClaims(event, options);
+
   // A user has exactly one role (PRD §3). Zero or several role groups = misconfiguration.
   const roles = parseGroupsClaim(claims['cognito:groups']).filter(isRole);
   const [role] = roles;
@@ -76,11 +109,7 @@ export function getAuthContext(
     throw forbidden('Account has no valid role');
   }
 
-  return {
-    userId: sub.data,
-    role,
-    email: typeof claims.email === 'string' ? claims.email : undefined,
-  };
+  return { userId: identity.userId, role, email: identity.email };
 }
 
 /** Implemented by the accounts repository in Phase 1 (GetItem USER#{id} / ACCOUNT). */

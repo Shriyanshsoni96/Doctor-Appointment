@@ -64,7 +64,7 @@ Cognito is on the **Essentials** plan and sends email via **SES** (required for 
 
 | Flow | Cognito operation |
 |---|---|
-| Patient sign-up | `SignUp` (email, password, name, phone) → `ConfirmSignUp` (6-digit code) → PostConfirmation trigger creates `ACCOUNT` + adds `PATIENT` group |
+| Patient sign-up | `SignUp` (email, password, name, phone) → `ConfirmSignUp` (6-digit code) → PostConfirmation trigger creates `ACCOUNT` + adds `PATIENT` group. If that fails, the user has no role: after sign-in the client calls `POST /me/complete-sign-up` (§4.1) and refreshes the tokens |
 | Sign-in (password) | `InitiateAuth` `USER_SRP_AUTH` (or `USER_AUTH` with `PREFERRED_CHALLENGE=PASSWORD_SRP`) |
 | Sign-in (email OTP) | `InitiateAuth` `USER_AUTH`, `PREFERRED_CHALLENGE=EMAIL_OTP` → `RespondToAuthChallenge` |
 | Forgot password | `ForgotPassword` → `ConfirmForgotPassword` |
@@ -83,6 +83,7 @@ Cognito is on the **Essentials** plan and sends email via **SES** (required for 
 |---|---|---|---|
 | GET | `/me` | A D P | Own account (+ own doctor public profile for doctors) |
 | PATCH | `/me` | A D P | Update own private account fields |
+| POST | `/me/complete-sign-up` | Verified token, **no role needed** | Finish a self sign-up that was interrupted after the email was confirmed |
 
 ```ts
 Account = { id, role: "ADMIN"|"DOCTOR"|"PATIENT", status: "ACTIVE"|"DISABLED", email, name,
@@ -95,6 +96,20 @@ An absent field is left unchanged; `null` clears it (the attribute is removed an
 `dateOfBirth` must be between `1900-01-01` and today's date in India (IST), otherwise `400 VALIDATION_ERROR`.
 Email changes are out of scope (Cognito attribute verification flow) — documented limitation.
 `doctorProfile` is returned from Phase 2, when `DOCTOR#/PUBLIC` items exist. A PATCH whose values equal the stored ones performs no write and returns the unchanged account (same `version`).
+
+`POST /me/complete-sign-up` body (optional): `{ name?: string(2..80), phone?: E164 | null }` → `200 { data: Account }`.
+The only endpoint that accepts a token without a role. It decides from the live Cognito user and the stored account, not from token claims, and can only produce an `ACTIVE` `PATIENT`. Safe to repeat and to call concurrently. After `200` the client must refresh its tokens to receive the role.
+
+| State found | Result |
+|---|---|
+| `custom:origin = SELF_SIGN_UP`, no role, no account | Creates the account, adds `PATIENT` |
+| `custom:origin = SELF_SIGN_UP`, no role, `ACTIVE` patient account | Adds `PATIENT`; the account and any body are left unused |
+| Patient account and `PATIENT` role present | `200`, nothing changes |
+| Sign-up name or phone cannot be stored and no valid correction was sent | `400 VALIDATION_ERROR`; `details[].path` is `name`, `phone` or `email` |
+| Account `DISABLED` | `403 ACCOUNT_DISABLED` |
+| Origin missing, unknown or `ADMIN_INVITE`; Cognito user disabled, unconfirmed or without verified email; doctor/admin account; unexpected roles; `PATIENT` role without an account | `403 FORBIDDEN` (fail closed) |
+
+The body carries corrections typed by the user. Sign-up values are never shortened, replaced or dropped by the server (only surrounding spaces in the name are trimmed, as everywhere). `phone: null` means "continue without a phone number". The copy of the name and phone in Cognito is not changed.
 
 ### 4.2 Doctors (public profile) & availability
 | Method | Path | Roles | Description |
@@ -360,6 +375,7 @@ AuditLog = { id, at, actorId, actorRole, action /* e.g. APPOINTMENT_ACCEPTED, RE
 | Scope | Rate (req/s) | Burst |
 |---|---|---|
 | Stage default | 50 | 100 |
+| `POST /me/complete-sign-up` | 5 | 10 |
 | `POST /appointments`, `POST /appointments/{id}/payments` | 5 | 10 |
 | `POST /reports/upload-url` | 5 | 10 |
 | `POST /payments/verify` | 10 | 20 |

@@ -13,16 +13,16 @@ API Gateway (Cognito authorizer verifies JWT)
   → dto/                          allow-list response mapping
 ```
 
-| Folder                          | Purpose                                                                     |
-| ------------------------------- | --------------------------------------------------------------------------- |
-| `src/handlers/`                 | Lambda entry points: `health`, `users` (GET/PATCH /me), `post-confirmation` |
-| `src/middleware/`               | `handler`, `auth`, `rbac`, `validation`, `error-handler`, `idempotency`     |
-| `src/lib/`                      | `app-error`, `config`, `clock`, `ids`, `cursor`, `http`, `logger`           |
-| `src/domain/`                   | `account-service`, `refund-policy`                                          |
-| `src/repositories/`             | `keys` (only key builder), `account-repository`, `audit-feed`               |
-| `src/dto/`, `src/integrations/` | `account` DTO; Cognito adapter                                              |
-| `src/scripts/`                  | `seed-admin` (first admin; run by a developer with their AWS profile)       |
-| `test-utils/`                   | API Gateway event fixtures for tests                                        |
+| Folder                          | Purpose                                                                                         |
+| ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/handlers/`                 | Lambda entry points: `health`, `users` (GET/PATCH /me), `complete-sign-up`, `post-confirmation` |
+| `src/middleware/`               | `handler`, `auth`, `rbac`, `validation`, `error-handler`, `idempotency`                         |
+| `src/lib/`                      | `app-error`, `config`, `clock`, `ids`, `cursor`, `http`, `logger`                               |
+| `src/domain/`                   | `account-service`, `refund-policy`                                                              |
+| `src/repositories/`             | `keys` (only key builder), `account-repository`, `audit-feed`                                   |
+| `src/dto/`, `src/integrations/` | `account` DTO; Cognito adapter                                                                  |
+| `src/scripts/`                  | `seed-admin` (first admin; run by a developer with their AWS profile)                           |
+| `test-utils/`                   | API Gateway event fixtures for tests                                                            |
 
 ## Commands
 

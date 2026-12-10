@@ -9,7 +9,7 @@ import {
   lambdaContext,
   PATIENT_SUB,
 } from '../../test-utils/events.js';
-import type { AccountStatusLookup } from './auth.js';
+import type { AccountStatusLookup, VerifiedIdentity } from './auth.js';
 import { createHandler } from './handler.js';
 import { assertOwnership } from './rbac.js';
 
@@ -79,6 +79,34 @@ describe('createHandler — public routes', () => {
   });
 });
 
+describe('createHandler — identity routes (verified token, no role needed)', () => {
+  const handle = vi.fn(({ identity }: { identity: VerifiedIdentity }) =>
+    Promise.resolve({ data: identity }),
+  );
+  const identityOnly = createHandler({ access: 'identity', handle }, deps);
+
+  it('accepts a token without any role group', async () => {
+    const claims = idTokenClaims(PATIENT_SUB, '', { 'cognito:username': 'uname' });
+    const result = await identityOnly(apiEvent({ claims }), lambdaContext);
+    expect(result.statusCode).toBe(200);
+    expect(parse(result.body)).toEqual({
+      data: { userId: PATIENT_SUB, username: 'uname', email: 'user@example.com' },
+    });
+  });
+
+  it.each([
+    ['no token', null],
+    ['an access token', idTokenClaims(PATIENT_SUB, '', { token_use: 'access' })],
+    ['a token for another app', idTokenClaims(PATIENT_SUB, '', { aud: 'another-client' })],
+    ['a malformed subject', idTokenClaims('nope', '')],
+  ])('rejects %s with 401', async (_label, claims) => {
+    handle.mockClear();
+    const result = await identityOnly(apiEvent({ claims }), lambdaContext);
+    expect(result.statusCode).toBe(401);
+    expect(handle).not.toHaveBeenCalled();
+  });
+});
+
 describe('createHandler — authenticated routes', () => {
   const handle = vi.fn(({ auth }: { auth: { userId: string; role: string } }) =>
     Promise.resolve({ data: { userId: auth.userId, role: auth.role } }),
@@ -104,6 +132,17 @@ describe('createHandler — authenticated routes', () => {
     expect(parse(result.body)).toMatchObject({
       error: { code: 'UNAUTHENTICATED', requestId: 'lambda-request-id' },
     });
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 for a signed-in user without a role', async () => {
+    handle.mockClear();
+    const result = await patientOnly(
+      apiEvent({ claims: idTokenClaims(PATIENT_SUB, '') }),
+      lambdaContext,
+    );
+    expect(result.statusCode).toBe(403);
+    expect(parse(result.body)).toMatchObject({ error: { code: 'FORBIDDEN' } });
     expect(handle).not.toHaveBeenCalled();
   });
 

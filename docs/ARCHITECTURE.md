@@ -116,8 +116,11 @@ API GW authorizer (JWT) → handler → middleware:
 | App client | `ALLOW_USER_AUTH`, `ALLOW_USER_SRP_AUTH`, `ALLOW_REFRESH_TOKEN_AUTH`; no client secret (public clients); first-factor options `PASSWORD`, `EMAIL_OTP`. |
 
 **Flows:**
-- **Patient sign-up:** email + password → Cognito emails a 6-digit code → confirm → the **PostConfirmation** trigger creates `USER#/ACCOUNT` and adds the user to `PATIENT` (idempotent; a re-run repairs a partial failure; never adds `PATIENT` to an existing non-patient account; ignores forgot-password confirmations).
-  - IAM trade-off: the trigger's `AdminAddUserToGroup` permission is scoped to `userpool/*` in this account and region, because referencing the pool ARN would create a circular template dependency (pool → trigger → pool).
+- **Patient sign-up:** email + password → Cognito emails a 6-digit code → confirm → the **PostConfirmation** trigger creates `USER#/ACCOUNT` and adds the user to `PATIENT` (idempotent; never adds `PATIENT` to an existing non-patient account; ignores forgot-password confirmations).
+  - **Interrupted sign-up:** Cognito confirms the user *before* the trigger runs and does not reliably run it again after an error. The trigger therefore first marks the user `custom:origin = SELF_SIGN_UP`, then creates the account, then adds the group. If a later step fails, `POST /me/complete-sign-up` (its own Lambda) finishes the work after sign-in (API_SPEC §4.1).
+  - **`custom:origin`** is `SELF_SIGN_UP` (written by the trigger) or `ADMIN_INVITE` (written in the same call that creates an invited user). The app client can neither read nor write it. A missing or unknown value is refused, so an invited doctor or admin whose setup failed can never become a patient.
+  - **Known limit:** if the trigger never ran, or could not write the marker and also failed later, the user stays without a role until an operator checks them (DEPLOYMENT §7).
+  - IAM trade-off: the trigger's `AdminAddUserToGroup` and `AdminUpdateUserAttributes` permissions are scoped to `userpool/*` in this account and region, because referencing the pool ARN would create a circular template dependency (pool → trigger → pool).
 - **Sign-in:** password (SRP) **or** passwordless email OTP.
 - **Doctors:** created by an admin (`AdminCreateUser` invite + `AdminAddUserToGroup` + `ACCOUNT` and `DOCTOR#/PUBLIC` items in one transaction). Doctors use **both web and mobile**.
 - **Admins:** created by a seed script. Admins are web-only (D3).

@@ -1,17 +1,17 @@
 # MEDICARE — Deployment Guide (AWS SAM, ap-south-1)
 
-> Last updated: 2026-12-06 (Phase 1). **Every deploy needs explicit approval from the project owner.**
+> Last updated: 2026-12-10 (Phase 1). **Every deploy needs explicit approval from the project owner.**
 > Prerequisites: `docs/LOCAL_SETUP.md` (AWS CLI, SAM CLI, `medicare-dev` SSO profile, verified SES sender).
 
 ## 1. What the stack creates (`infra/template.yaml`)
 
 | Resource | Name (dev) | Notes |
 |---|---|---|
-| Cognito user pool + app client + 3 groups | `medicare-dev`, `medicare-dev-app` | Essentials tier, email username, password + email OTP, SES sending, PostConfirmation trigger. Retained on stack delete |
+| Cognito user pool + app client + 3 groups | `medicare-dev`, `medicare-dev-app` | Essentials tier, email username, password + email OTP, SES sending, PostConfirmation trigger, backend-only `custom:origin` attribute (**permanent**: Cognito cannot remove custom attributes). Retained on stack delete |
 | DynamoDB table | `medicare-dev` | GSI1–4, TTL `ttl`, stream, PITR. Retained on stack delete |
 | S3 bucket | `medicare-dev-reports-{accountId}` | Private, SSE-S3, TLS-only. Retained on stack delete |
 | REST API | `medicare-dev` (stage `dev`) | Cognito authorizer, throttle 50 rps / burst 100 |
-| Lambdas | `medicare-dev-{health,users,post-confirmation}` | Node 22 arm64, 30-day logs |
+| Lambdas | `medicare-dev-{health,users,complete-sign-up,post-confirmation}` | Node 22 arm64, 30-day logs |
 | Alarms + SNS topic | `medicare-dev-*` | Optional email subscription |
 
 Approximate idle cost for `dev`: close to zero (on-demand DynamoDB, Lambda, API Gateway and Cognito
@@ -74,8 +74,29 @@ Record the stack **Outputs** (`ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Table
 | 8 | Seed admin → first sign-in → `/admin` | New-password step, then admin dashboard |
 | 9 | **R2:** with the users Lambda role, try `UpdateItem`/`DeleteItem` on an `AUDIT#…` item (IAM policy simulator or a test invoke) | `AccessDenied` |
 | 10 | Postman **Me** folder | All tests pass |
+| 11 | **Interrupted sign-up:** sign up a test user, then in the console delete its `ACCOUNT` item and remove it from group `PATIENT`. Sign in on the web | The account is recreated, the user is back in `PATIENT`, and lands on `/patient` without signing in again (proves that refreshed tokens contain the new role) |
+| 12 | With the web client's access token, call Cognito `UpdateUserAttributes` for `custom:origin` | `NotAuthorizedException` |
+| 13 | Enter a confirmation code a second time for a confirmed user | Cognito refuses; no second trigger run in the logs |
 
-## 7. Rollback and teardown
+## 7. Users stuck without a role
+
+An alarm on `medicare-{stage}-post-confirmation-errors` means sign-ups were interrupted. Most users repair
+themselves at their next sign-in. A user who still sees "could not be completed" was refused on purpose; the
+`complete-sign-up` log gives the `reason`:
+
+| Reason | What to do |
+|---|---|
+| `ORIGIN_NOT_SELF_SIGN_UP` | Invited admin: re-run the seed script. Otherwise check in Cognito and CloudWatch that the person registered themselves (no invitation was sent). Only then run the command below and ask them to sign in again |
+| `UNEXPECTED_ROLE`, `NOT_A_PATIENT` | Role and account disagree, or the account was deleted. Find out why before changing anything |
+| `USER_NOT_ELIGIBLE`, `USER_NOT_FOUND` | The Cognito user is disabled, unconfirmed, unverified or deleted |
+
+```powershell
+aws cognito-idp admin-update-user-attributes --profile medicare-dev --region ap-south-1 `
+  --user-pool-id <UserPoolId> --username <username> `
+  --user-attributes Name=custom:origin,Value=SELF_SIGN_UP
+```
+
+## 8. Rollback and teardown
 
 - Code rollback: check out the previous commit, rebuild, `sam deploy` again.
 - `sam delete --stack-name medicare-dev --profile medicare-dev` removes the stack, but the **user pool,

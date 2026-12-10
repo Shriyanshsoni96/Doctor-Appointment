@@ -32,6 +32,17 @@ export const updateMeRequestSchema = z
   );
 export type UpdateMeRequest = z.infer<typeof updateMeRequestSchema>;
 
+/**
+ * `POST /me/complete-sign-up` request body (API_SPEC §4.1); the body may be omitted. The fields
+ * are corrections the user types when the value given at sign-up cannot be stored; `phone: null`
+ * means "continue without a phone number".
+ */
+export const completeSignUpRequestSchema = z.strictObject({
+  name: personNameSchema.optional(),
+  phone: phoneSchema.nullable().optional(),
+});
+export type CompleteSignUpRequest = z.infer<typeof completeSignUpRequestSchema>;
+
 /** Private account DTO returned by `GET /me` (API_SPEC §4.1). */
 export const accountSchema = z.object({
   id: userIdSchema,

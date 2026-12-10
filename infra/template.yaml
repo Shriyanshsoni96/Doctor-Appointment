@@ -171,6 +171,12 @@ Resources:
       Schema:
         - { Name: email, AttributeDataType: String, Required: true, Mutable: true }
         - { Name: name, AttributeDataType: String, Required: true, Mutable: true }
+        # custom:origin = SELF_SIGN_UP | ADMIN_INVITE. Written only by the backend (the app client
+        # lists neither read nor write access below). Custom attributes can never be removed.
+        - Name: origin
+          AttributeDataType: String
+          Mutable: true
+          StringAttributeConstraints: { MinLength: '1', MaxLength: '32' }
       Policies:
         PasswordPolicy:
           MinimumLength: 8
@@ -224,6 +230,7 @@ Resources:
       TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
       SupportedIdentityProviders: [COGNITO]
       ReadAttributes: [email, email_verified, name, phone_number]
+      # Never add custom:origin here: users could then pass themselves off as self-registered.
       # email must be writable for SignUp. Changing it later is out of scope (API_SPEC §4.1).
       WriteAttributes: [email, name, phone_number]
 
@@ -262,6 +269,8 @@ Resources:
       FunctionName: !Sub medicare-${Stage}-post-confirmation
       CodeUri: ../backend/dist/functions/post-confirmation
       Description: Cognito PostConfirmation — create PATIENT account + group (idempotent)
+      # Cognito stops waiting after 5 seconds; do not keep working after that.
+      Timeout: 5
       LoggingConfig: { LogGroup: !Ref PostConfirmationLogGroup }
       Policies:
         - Statement:
@@ -278,9 +287,9 @@ Resources:
             # The pool ARN cannot be referenced here: the pool already references this
             # function (LambdaConfig), so a direct reference would be circular. Scoped to
             # user pools in this account and region instead.
-            - Sid: AddToGroup
+            - Sid: MarkOriginAndAddToGroup
               Effect: Allow
-              Action: cognito-idp:AdminAddUserToGroup
+              Action: [cognito-idp:AdminAddUserToGroup, cognito-idp:AdminUpdateUserAttributes]
               Resource: !Sub arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
 
   PostConfirmationLogGroup:
@@ -372,6 +381,62 @@ Resources:
       LogGroupName: !Sub /aws/lambda/medicare-${Stage}-users
       RetentionInDays: 30
 
+  # Own function (not part of `users`) so that PATCH /me code never holds Cognito admin rights.
+  CompleteSignUpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub medicare-${Stage}-complete-sign-up
+      CodeUri: ../backend/dist/functions/complete-sign-up
+      Description: POST /me/complete-sign-up — finish an interrupted self sign-up (idempotent)
+      LoggingConfig: { LogGroup: !Ref CompleteSignUpLogGroup }
+      Environment:
+        Variables:
+          APP_VERSION: !Ref AppVersion
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+          COGNITO_USER_POOL_CLIENT_ID: !Ref UserPoolClient
+          COGNITO_USER_POOL_ID: !Ref UserPool
+      Policies:
+        - Statement:
+            - Sid: AccountReadWrite
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt Table.Arn
+            - Sid: AuditAppendOnly
+              Effect: Deny
+              Action: [dynamodb:UpdateItem, dynamodb:DeleteItem]
+              Resource: !GetAtt Table.Arn
+              Condition:
+                ForAnyValue:StringLike: { 'dynamodb:LeadingKeys': ['AUDIT#*'] }
+            # No AdminUpdateUserAttributes: this function reads custom:origin but cannot set it.
+            - Sid: ReadUserAndAddToGroup
+              Effect: Allow
+              Action:
+                [
+                  cognito-idp:AdminGetUser,
+                  cognito-idp:AdminListGroupsForUser,
+                  cognito-idp:AdminAddUserToGroup,
+                ]
+              Resource: !GetAtt UserPool.Arn
+      Events:
+        CompleteSignUp:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /me/complete-sign-up, Method: POST }
+        OptionsCompleteSignUp:
+          Type: Api
+          Properties:
+            {
+              RestApiId: !Ref Api,
+              Path: /me/complete-sign-up,
+              Method: OPTIONS,
+              Auth: { Authorizer: NONE },
+            }
+
+  CompleteSignUpLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-complete-sign-up
+      RetentionInDays: 30
+
   # ───────────────────────────── API ─────────────────────────────
   Api:
     Type: AWS::Serverless::Api
@@ -387,12 +452,17 @@ Resources:
           CognitoAuthorizer:
             UserPoolArn: !GetAtt UserPool.Arn
             Identity: { Header: Authorization }
-      # Stage-wide throttle (API_SPEC §6); per-method limits are added with those endpoints.
+      # Throttles (API_SPEC §6); per-method limits are added with those endpoints.
       MethodSettings:
         - ResourcePath: '/*'
           HttpMethod: '*'
           ThrottlingRateLimit: 50
           ThrottlingBurstLimit: 100
+        # API Gateway encodes the slashes inside a method-setting path as ~1.
+        - ResourcePath: /~1me~1complete-sign-up
+          HttpMethod: POST
+          ThrottlingRateLimit: 5
+          ThrottlingBurstLimit: 10
       # Errors produced by API Gateway itself use the same body shape as the Lambdas.
       # Origin is echoed so the browser can read the error; these bodies contain no data.
       GatewayResponses:

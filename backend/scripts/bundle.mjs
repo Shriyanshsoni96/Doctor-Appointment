@@ -19,6 +19,7 @@ const dist = join(root, 'dist');
 export const FUNCTIONS = {
   health: 'src/handlers/health.ts',
   users: 'src/handlers/users.ts',
+  'complete-sign-up': 'src/handlers/complete-sign-up.ts',
   'post-confirmation': 'src/handlers/post-confirmation.ts',
 };
 

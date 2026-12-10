@@ -1,9 +1,18 @@
-import type { Role, UpdateMeRequest } from '@medicare/shared';
-import { AppError, notFound } from '../lib/app-error.js';
+import { z } from 'zod';
+import {
+  emailSchema,
+  personNameSchema,
+  phoneSchema,
+  type CompleteSignUpRequest,
+  type Role,
+  type UpdateMeRequest,
+} from '@medicare/shared';
+import { AppError, forbidden, notFound, validationError } from '../lib/app-error.js';
 import type { Clock } from '../lib/clock.js';
 import { logger } from '../lib/logger.js';
 import { toAccountDto } from '../dto/account.js';
 import type { IdentityProvider } from '../integrations/cognito.js';
+import { zodIssuesToDetails } from '../middleware/validation.js';
 import type {
   AccountRecord,
   AccountStore,
@@ -29,6 +38,28 @@ export interface RequestMeta {
 export interface Caller {
   userId: string;
   role: Role;
+}
+
+/** A self-registered Cognito user. Cognito's own rules are looser than ours, so values are raw. */
+export interface SignUpUser {
+  userPoolId: string;
+  username: string;
+  userId: string;
+  email: string | undefined;
+  name: string | undefined;
+  phone?: string | undefined;
+}
+
+const signUpProfileSchema = z.object({
+  email: emailSchema,
+  name: personNameSchema,
+  phone: phoneSchema.optional(),
+});
+
+function assertActive(account: AccountRecord): void {
+  if (account.status !== 'ACTIVE') {
+    throw new AppError('ACCOUNT_DISABLED', 'This account is disabled');
+  }
 }
 
 const PROFILE_FIELDS: readonly ProfileField[] = ['name', 'phone', 'dateOfBirth', 'gender'];
@@ -100,33 +131,89 @@ export class AccountService {
   }
 
   /**
-   * Cognito PostConfirmation (self sign-up). Idempotent and self-repairing:
-   * 1. create the PATIENT account if missing (conditional put);
-   * 2. add the user to the PATIENT group — ONLY if the stored account is a patient.
-   * Re-running after a partial failure completes the missing step. An existing account with
-   * another role (e.g. an admin-created doctor) is never given the PATIENT group.
+   * Cognito PostConfirmation (self sign-up). Cognito has already confirmed the user and nothing
+   * re-runs the trigger after an error, so the order matters:
+   * 1. mark the user as self-registered, so `completeSignUp` can finish whatever fails below;
+   * 2. create the PATIENT account if missing (conditional put), then add the PATIENT group.
+   * Every step is idempotent. Returns null (and changes nothing) for a user of another origin.
    */
-  async onSignUpConfirmed(input: {
-    userPoolId: string;
-    username: string;
-    userId: string;
-    email: string;
-    name: string;
-    phone?: string | undefined;
-  }): Promise<AccountRecord> {
+  async onSignUpConfirmed(
+    input: SignUpUser & { origin?: string | undefined },
+  ): Promise<AccountRecord | null> {
     const identity = this.requireIdentity();
-    const account = await this.ensureAccount(
-      { userId: input.userId, email: input.email, name: input.name, phone: input.phone },
-      'PATIENT',
-    );
+    const { userId } = input;
+    if (input.origin === undefined) {
+      try {
+        await identity.setOrigin(input.userPoolId, input.username, 'SELF_SIGN_UP');
+      } catch (error) {
+        // Still try to finish: the marker only matters if a step below fails as well.
+        logger.error('Sign-up origin could not be recorded', {
+          userId,
+          errorName: error instanceof Error ? error.name : typeof error,
+        });
+      }
+    } else if (input.origin !== 'SELF_SIGN_UP') {
+      logger.warn('Sign-up confirmation for a user who did not self-register; ignored', { userId });
+      return null;
+    }
+
+    const account = await this.ensurePatientAccount(input, {}, {});
     if (account.role !== 'PATIENT') {
       logger.warn('Sign-up confirmation for a non-patient account; group unchanged', {
-        userId: input.userId,
+        userId,
         role: account.role,
       });
       return account;
     }
     await identity.addUserToGroup(input.userPoolId, input.username, 'PATIENT');
+    return account;
+  }
+
+  /**
+   * `POST /me/complete-sign-up`: finishes a self sign-up that stopped half-way. Decides from the
+   * live Cognito user and the stored account, never from token claims, and can only ever result
+   * in an ACTIVE PATIENT. Anyone not proven to be self-registered is refused (fail closed):
+   * an invited doctor or admin without a role must not become a patient.
+   */
+  async completeSignUp(
+    caller: { userPoolId: string; username: string; userId: string },
+    corrections: CompleteSignUpRequest,
+    meta: RequestMeta,
+  ): Promise<AccountRecord> {
+    const identity = this.requireIdentity();
+    const { userPoolId, username, userId } = caller;
+    const refuse = (reason: string): never => {
+      logger.warn('Sign-up completion refused', { userId, reason });
+      throw forbidden('Your account setup could not be completed. Please contact support.');
+    };
+
+    const user = await identity.getUser(userPoolId, username);
+    if (user?.userId !== userId) return refuse('USER_NOT_FOUND');
+    if (!user.enabled || user.status !== 'CONFIRMED' || !user.emailVerified) {
+      return refuse('USER_NOT_ELIGIBLE');
+    }
+
+    const existing = await this.accounts.getAccount(userId);
+    if (existing) assertActive(existing);
+    const roles = await identity.listRoles(userPoolId, username);
+    if (roles.length > 0) {
+      // Already complete: nothing to change. Any other combination needs a person to look at it.
+      if (existing?.role === 'PATIENT' && roles.length === 1 && roles[0] === 'PATIENT') {
+        return existing;
+      }
+      return refuse('UNEXPECTED_ROLE');
+    }
+    if (user.origin !== 'SELF_SIGN_UP') return refuse('ORIGIN_NOT_SELF_SIGN_UP');
+
+    const account =
+      existing ??
+      (await this.ensurePatientAccount({ ...caller, ...user, userId }, corrections, meta));
+    // Re-checked because another request may have created the account meanwhile.
+    assertActive(account);
+    if (account.role !== 'PATIENT') return refuse('NOT_A_PATIENT');
+
+    await identity.addUserToGroup(userPoolId, username, 'PATIENT');
+    logger.info('Sign-up completed', { userId, accountCreated: existing === null });
     return account;
   }
 
@@ -157,9 +244,34 @@ export class AccountService {
     return { userId: user.userId, invited: user.created };
   }
 
+  /**
+   * The stored account, or a new PATIENT one. Sign-up values that cannot be stored are never
+   * altered or dropped: creation fails with the field names, and the user corrects them.
+   */
+  private async ensurePatientAccount(
+    user: SignUpUser,
+    corrections: CompleteSignUpRequest,
+    meta: RequestMeta,
+  ): Promise<AccountRecord> {
+    const existing = await this.accounts.getAccount(user.userId);
+    if (existing) return existing;
+
+    const phone = corrections.phone === undefined ? user.phone : corrections.phone;
+    const profile = signUpProfileSchema.safeParse({
+      email: user.email,
+      name: corrections.name ?? user.name,
+      phone: phone ?? undefined,
+    });
+    if (!profile.success) {
+      throw validationError(zodIssuesToDetails(profile.error), 'Please correct your details');
+    }
+    return this.ensureAccount({ userId: user.userId, ...profile.data }, 'PATIENT', meta);
+  }
+
   private async ensureAccount(
     input: { userId: string; email: string; name: string; phone?: string | undefined },
     role: Role,
+    meta: RequestMeta = {},
   ): Promise<AccountRecord> {
     const existing = await this.accounts.getAccount(input.userId);
     if (existing) return existing;
@@ -181,6 +293,7 @@ export class AccountService {
       actorId: input.userId,
       actorRole: 'SYSTEM',
       at,
+      ...meta,
     });
     if (result === 'CREATED') return account;
 

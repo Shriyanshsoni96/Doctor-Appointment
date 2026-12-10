@@ -2,8 +2,11 @@ import {
   AdminAddUserToGroupCommand,
   AdminCreateUserCommand,
   AdminGetUserCommand,
+  AdminListGroupsForUserCommand,
+  AdminUpdateUserAttributesCommand,
   CognitoIdentityProviderClient,
   UsernameExistsException,
+  UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
@@ -100,13 +103,40 @@ describe('PostConfirmation trigger', () => {
     expect(cognito.calls()).toHaveLength(0);
   });
 
-  it('does not add the PATIENT group to an existing admin-created doctor', async () => {
+  it('does not add the PATIENT group to an existing doctor account', async () => {
     ddb.on(GetCommand).resolves({
       Item: { userId: PATIENT_SUB, role: 'DOCTOR', status: 'ACTIVE', version: 2 },
     });
     await handler(triggerEvent());
     expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+    expect(cognito.commandCalls(AdminAddUserToGroupCommand)).toHaveLength(0);
+  });
+
+  it('does nothing at all for an admin-invited user', async () => {
+    const event = triggerEvent({}, { 'custom:origin': 'ADMIN_INVITE' });
+    expect(await handler(event)).toBe(event);
+    expect(ddb.calls()).toHaveLength(0);
     expect(cognito.calls()).toHaveLength(0);
+  });
+
+  it('marks the user as self-registered before touching the database', async () => {
+    ddb.on(GetCommand).rejects(new Error('dynamodb down'));
+    await expect(handler(triggerEvent())).rejects.toThrow('dynamodb down');
+    expect(cognito.commandCalls(AdminUpdateUserAttributesCommand)[0]?.args[0].input).toEqual({
+      UserPoolId: 'ap-south-1_TestPool',
+      Username: 'cognito-user-name',
+      UserAttributes: [{ Name: 'custom:origin', Value: 'SELF_SIGN_UP' }],
+    });
+  });
+
+  it('marks the user but creates nothing when the name cannot be stored', async () => {
+    ddb.on(GetCommand).resolves({});
+    await expect(handler(triggerEvent({}, { name: 'A' }))).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    expect(cognito.commandCalls(AdminUpdateUserAttributesCommand)).toHaveLength(1);
+    expect(cognito.commandCalls(AdminAddUserToGroupCommand)).toHaveLength(0);
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
   });
 
   it('rejects invalid attributes without writing anything', async () => {
@@ -116,7 +146,7 @@ describe('PostConfirmation trigger', () => {
     expect(ddb.calls()).toHaveLength(0);
   });
 
-  it('propagates a Cognito failure so the problem is visible (re-run repairs it)', async () => {
+  it('propagates a Cognito failure so the problem is visible (POST /me/complete-sign-up repairs it)', async () => {
     ddb.on(GetCommand).resolves({});
     ddb.on(TransactWriteCommand).resolves({});
     cognito.on(AdminAddUserToGroupCommand).rejects(new Error('cognito down'));
@@ -141,6 +171,7 @@ describe('CognitoIdentityProvider.createOrGetUser', () => {
         { Name: 'email', Value: 'admin@example.com' },
         { Name: 'email_verified', Value: 'true' },
         { Name: 'name', Value: 'Admin' },
+        { Name: 'custom:origin', Value: 'ADMIN_INVITE' },
       ],
       DesiredDeliveryMediums: ['EMAIL'],
     });
@@ -180,6 +211,64 @@ describe('CognitoIdentityProvider.createOrGetUser', () => {
     await expect(idp.createOrGetUser('pool', { email: 'a@x.com', name: 'A' })).rejects.toThrow(
       'denied',
     );
+  });
+});
+
+describe('CognitoIdentityProvider lookups', () => {
+  const idp = new CognitoIdentityProvider(cognitoClient);
+
+  it('maps the live user, including the backend-only origin', async () => {
+    cognito.on(AdminGetUserCommand).resolves({
+      Enabled: true,
+      UserStatus: 'CONFIRMED',
+      UserAttributes: [
+        { Name: 'sub', Value: PATIENT_SUB },
+        { Name: 'email', Value: 'a@x.com' },
+        { Name: 'email_verified', Value: 'true' },
+        { Name: 'name', Value: 'A' },
+        { Name: 'custom:origin', Value: 'SELF_SIGN_UP' },
+      ],
+    });
+    expect(await idp.getUser('pool', 'uname')).toEqual({
+      userId: PATIENT_SUB,
+      enabled: true,
+      status: 'CONFIRMED',
+      emailVerified: true,
+      origin: 'SELF_SIGN_UP',
+      email: 'a@x.com',
+      name: 'A',
+      phone: undefined,
+    });
+  });
+
+  it('treats missing flags as not enabled and not verified', async () => {
+    cognito
+      .on(AdminGetUserCommand)
+      .resolves({ UserAttributes: [{ Name: 'sub', Value: PATIENT_SUB }] });
+    expect(await idp.getUser('pool', 'uname')).toMatchObject({
+      enabled: false,
+      emailVerified: false,
+      origin: undefined,
+    });
+  });
+
+  it('returns null for a deleted user and re-throws other errors', async () => {
+    cognito
+      .on(AdminGetUserCommand)
+      .rejectsOnce(new UserNotFoundException({ message: 'gone', $metadata: {} }))
+      .rejects(new Error('denied'));
+    expect(await idp.getUser('pool', 'uname')).toBeNull();
+    await expect(idp.getUser('pool', 'uname')).rejects.toThrow('denied');
+  });
+
+  it('lists role groups from every page and ignores other groups', async () => {
+    cognito
+      .on(AdminListGroupsForUserCommand)
+      .resolvesOnce({ Groups: [{ GroupName: 'beta' }, { GroupName: 'DOCTOR' }], NextToken: 'n' })
+      .resolvesOnce({ Groups: [{ GroupName: 'PATIENT' }] })
+      .resolves({});
+    expect(await idp.listRoles('pool', 'uname')).toEqual(['DOCTOR', 'PATIENT']);
+    expect(await idp.listRoles('pool', 'uname')).toEqual([]);
   });
 });
 

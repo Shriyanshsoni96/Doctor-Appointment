@@ -440,6 +440,99 @@
               "path": ["me"]
             }
           }
+        },
+        {
+          "name": "POST /me/complete-sign-up (already complete patient)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and nothing changed', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const account = pm.response.json().data;",
+                  "  pm.expect(account.role).to.eql('PATIENT');",
+                  "  pm.expect(account.version).to.eql(Number(pm.collectionVariables.get('meVersion')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/complete-sign-up",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "complete-sign-up"]
+            },
+            "description": "Needs a PATIENT token. A doctor or admin gets 403 FORBIDDEN."
+          }
+        },
+        {
+          "name": "POST /me/complete-sign-up with a role field → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR (a role can never be requested)', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me/complete-sign-up",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "complete-sign-up"]
+            }
+          }
+        },
+        {
+          "name": "POST /me/complete-sign-up without token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/complete-sign-up",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "complete-sign-up"]
+            }
+          }
         }
       ]
     },

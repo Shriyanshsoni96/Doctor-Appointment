@@ -9,7 +9,7 @@ import {
   phoneSchema,
   todayInIndia,
 } from './common.js';
-import { updateMeRequestSchema } from './account.js';
+import { completeSignUpRequestSchema, updateMeRequestSchema } from './account.js';
 
 describe('common schemas', () => {
   it('accepts ULIDs and rejects other ids', () => {
@@ -72,6 +72,24 @@ describe('dateOfBirthSchema', () => {
     expect(dateOfBirthSchema.safeParse('2026-12-10').success).toBe(false);
     vi.setSystemTime(new Date('2026-12-09T18:30:00Z'));
     expect(dateOfBirthSchema.safeParse('2026-12-10').success).toBe(true);
+  });
+});
+
+describe('completeSignUpRequestSchema', () => {
+  it('accepts no corrections, a name, a phone, or "no phone"', () => {
+    for (const body of [{}, { name: 'Riya Shah' }, { phone: '+919812345678' }, { phone: null }]) {
+      expect(completeSignUpRequestSchema.safeParse(body).success).toBe(true);
+    }
+  });
+
+  it.each([
+    { name: null },
+    { name: 'A' },
+    { phone: '12345' },
+    { role: 'ADMIN' },
+    { email: 'a@b.co' },
+  ])('rejects %j', (body) => {
+    expect(completeSignUpRequestSchema.safeParse(body).success).toBe(false);
   });
 });
 
