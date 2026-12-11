@@ -20,7 +20,7 @@ const optionalString = z
 
 const dataShape = {
   STAGE: z.enum(['local', 'test', 'dev', 'demo']).default('local'),
-  AWS_REGION: z.string().min(1).default('ap-south-1'),
+  AWS_REGION: z.string().min(1).default('ap-southeast-2'),
   TABLE_NAME: optionalString,
 };
 
@@ -45,6 +45,7 @@ const appEnvSchema = z
           .filter(Boolean),
       ),
     COGNITO_USER_POOL_CLIENT_ID: optionalString,
+    COGNITO_USER_POOL_ID: optionalString,
     BOOKING_LEAD_MINUTES: z.coerce.number().int().min(0).default(60),
     HOLD_MINUTES: z.coerce.number().int().min(1).default(10),
     MAX_BODY_BYTES: z.coerce.number().int().min(1024).max(1_048_576).default(65_536),
@@ -70,6 +71,8 @@ export interface AppConfig extends DataConfig {
   allowedOrigins: string[];
   /** When set, the ID token `aud` claim must equal this value. */
   userPoolClientId: string | undefined;
+  /** Only set for Lambdas that call the Cognito admin API (complete-sign-up). */
+  userPoolId: string | undefined;
   bookingLeadMinutes: number;
   holdMinutes: number;
   maxBodyBytes: number;
@@ -86,7 +89,7 @@ function parseOrThrow<S extends z.ZodType>(schema: S, env: NodeJS.ProcessEnv): z
 }
 
 const tableNameFor = (stage: Stage, tableName: string | undefined) =>
-  tableName ?? `medicare-${stage}`;
+  tableName ?? `careloop-${stage}`;
 
 export function loadDataConfig(env: NodeJS.ProcessEnv = process.env): DataConfig {
   const e = parseOrThrow(dataEnvSchema, env);
@@ -102,6 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     appVersion: e.APP_VERSION,
     allowedOrigins: e.ALLOWED_ORIGINS,
     userPoolClientId: e.COGNITO_USER_POOL_CLIENT_ID,
+    userPoolId: e.COGNITO_USER_POOL_ID,
     bookingLeadMinutes: e.BOOKING_LEAD_MINUTES,
     holdMinutes: e.HOLD_MINUTES,
     maxBodyBytes: e.MAX_BODY_BYTES,

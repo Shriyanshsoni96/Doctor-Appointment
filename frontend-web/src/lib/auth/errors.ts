@@ -16,6 +16,28 @@ const MESSAGES: Record<string, string> = {
   UserAlreadyAuthenticatedException: 'You are already signed in.',
 };
 
+/**
+ * True when Cognito confirmed the email but our PostConfirmation trigger (the pool's only
+ * trigger) failed. The sign-up is finished at the next sign-in (CompleteSignUp).
+ */
+export function isSetupInterrupted(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    [
+      'UserLambdaValidationException',
+      'UnexpectedLambdaException',
+      'InvalidLambdaResponseException',
+    ].includes(error.name)
+  );
+}
+
+/** Cognito reports a code entered for an already confirmed user as "not authorized". */
+export function confirmErrorMessage(error: unknown): string {
+  return error instanceof Error && error.name === 'NotAuthorizedException'
+    ? 'This code cannot be used. If you have already confirmed your email, sign in instead.'
+    : authErrorMessage(error);
+}
+
 export function authErrorMessage(error: unknown): string {
   const name = error instanceof Error ? error.name : undefined;
   return (name && MESSAGES[name]) ?? 'Something went wrong. Please try again.';

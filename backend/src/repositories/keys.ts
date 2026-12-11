@@ -1,4 +1,4 @@
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 
 /**
  * DynamoDB key builders — the ONLY place key strings are assembled (instructions.md rule 10).

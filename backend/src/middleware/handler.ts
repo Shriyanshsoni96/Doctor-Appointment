@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult, Context } from 'aws-lambda';
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 import type { Clock } from '../lib/clock.js';
 import { systemClock } from '../lib/clock.js';
 import { getConfig, type AppConfig } from '../lib/config.js';
@@ -8,8 +8,10 @@ import { logger } from '../lib/logger.js';
 import {
   assertActiveAccount,
   getAuthContext,
+  getVerifiedIdentity,
   type AccountStatusLookup,
   type AuthContext,
+  type VerifiedIdentity,
 } from './auth.js';
 import { toErrorResult } from './error-handler.js';
 import { requireRole } from './rbac.js';
@@ -42,6 +44,10 @@ export interface AuthenticatedRequest extends BaseRequest {
   auth: AuthContext;
 }
 
+export interface IdentityRequest extends BaseRequest {
+  identity: VerifiedIdentity;
+}
+
 export interface PublicHandlerDefinition<T> {
   access: 'public';
   handle: (request: PublicRequest) => Promise<RouteResult<T>>;
@@ -57,7 +63,17 @@ export interface AuthenticatedHandlerDefinition<T> {
   handle: (request: AuthenticatedRequest) => Promise<RouteResult<T>>;
 }
 
-export type HandlerDefinition<T> = PublicHandlerDefinition<T> | AuthenticatedHandlerDefinition<T>;
+/**
+ * Verified token, but NO role or account check: only for completing an unfinished sign-up, where
+ * neither exists yet. The handler itself must decide what the user may do.
+ */
+export interface IdentityHandlerDefinition<T> {
+  access: 'identity';
+  handle: (request: IdentityRequest) => Promise<RouteResult<T>>;
+}
+
+export type HandlerDefinition<T> =
+  PublicHandlerDefinition<T> | IdentityHandlerDefinition<T> | AuthenticatedHandlerDefinition<T>;
 
 export interface HandlerDependencies {
   config?: AppConfig;
@@ -74,6 +90,11 @@ export type LambdaHandler = (
 // intentionally disabled here.
 export function createHandler<T>(
   definition: PublicHandlerDefinition<T>,
+  dependencies?: HandlerDependencies,
+): LambdaHandler;
+export function createHandler<T>(
+  // eslint-disable-next-line @typescript-eslint/unified-signatures
+  definition: IdentityHandlerDefinition<T>,
   dependencies?: HandlerDependencies,
 ): LambdaHandler;
 export function createHandler<T>(
@@ -98,6 +119,10 @@ export function createHandler<T>(
       let routeResult: RouteResult<T>;
       if (definition.access === 'public') {
         routeResult = await definition.handle({ event, requestId, config, clock });
+      } else if (definition.access === 'identity') {
+        const identity = getVerifiedIdentity(event, { expectedAudience: config.userPoolClientId });
+        userId = identity.userId;
+        routeResult = await definition.handle({ event, requestId, config, clock, identity });
       } else {
         const auth = getAuthContext(event, { expectedAudience: config.userPoolClientId });
         userId = auth.userId;

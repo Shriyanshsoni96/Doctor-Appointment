@@ -1,8 +1,8 @@
 {
-  "name": "medicare",
+  "name": "careloop",
   "version": "0.1.0",
   "private": true,
-  "description": "MEDICARE — Doctor Appointment & Medical Report Management SaaS (monorepo root)",
+  "description": "CareLoop — Doctor Appointment & Medical Report Management SaaS (monorepo root)",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.22.2"
@@ -13,9 +13,9 @@
     "frontend-web"
   ],
   "scripts": {
-    "postinstall": "npm run build -w @medicare/shared",
-    "build:shared": "npm run build -w @medicare/shared",
-    "lint": "eslint . --max-warnings=0 && npm run lint -w @medicare/web",
+    "postinstall": "npm run build -w @careloop/shared",
+    "build:shared": "npm run build -w @careloop/shared",
+    "lint": "eslint . --max-warnings=0 && npm run lint -w @careloop/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces --if-present",

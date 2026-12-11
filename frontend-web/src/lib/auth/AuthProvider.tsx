@@ -12,6 +12,11 @@ export type AuthContextValue = AuthStatus & {
   client: AuthClient;
   /** Re-reads the session (after sign-in) and returns it. */
   refresh: () => Promise<Session | null>;
+  /**
+   * Fetches new tokens (after the server changed the role). Rejects and keeps the current
+   * session if that fails, so a network problem never signs the user out.
+   */
+  renewSession: () => Promise<Session | null>;
   signOut: () => Promise<void>;
 };
 
@@ -31,6 +36,12 @@ export function AuthProvider({
 
   const refresh = useCallback(async () => {
     const session = await client.getSession().catch(() => null);
+    setState(toStatus(session));
+    return session;
+  }, [client]);
+
+  const renewSession = useCallback(async () => {
+    const session = await client.refreshSession();
     setState(toStatus(session));
     return session;
   }, [client]);
@@ -55,8 +66,8 @@ export function AuthProvider({
   }, [client]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, client, refresh, signOut }),
-    [state, client, refresh, signOut],
+    () => ({ ...state, client, refresh, renewSession, signOut }),
+    [state, client, refresh, renewSession, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

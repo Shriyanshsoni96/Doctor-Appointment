@@ -1,17 +1,20 @@
-# MEDICARE — Doctor Appointment & Medical Report Management
+# CareLoop — Doctor Appointment & Medical Report Management
 
 Healthcare SaaS with a **Next.js web app** and an **Expo mobile app** sharing one AWS serverless backend
-(Cognito, API Gateway, Lambda, DynamoDB single-table, private S3, CloudWatch; deployed with AWS SAM in `ap-south-1`).
+(Cognito, API Gateway, Lambda, DynamoDB single-table, private S3, CloudWatch; deployed with AWS SAM in `ap-southeast-2`).
 
 > **Status: Phase 1 steps 1–7 complete** (auth, account, infrastructure as code). Not deployed yet — the first deploy needs approval (`docs/DEPLOYMENT.md`).
+
+> The web app has all Patient, Doctor and Admin screens. Beyond auth and account, their endpoints are not built yet, so
+> they run in **demo mode** on sample data: see `frontend-web/README.md`.
 
 ## Repository layout
 
 ```
-packages/shared/   @medicare/shared  — types, enums, error codes, zod schemas, API client (no business rules)
-backend/           @medicare/backend — Lambda handlers, middleware, domain, repositories (Node.js 22)
-frontend-web/      @medicare/web     — Next.js 16 App Router (Patient, Doctor, Admin)
-frontend-mobile/   @medicare/mobile  — Expo SDK 58 + expo-router (Patient, Doctor) — standalone project
+packages/shared/   @careloop/shared  — types, enums, error codes, zod schemas, API client (no business rules)
+backend/           @careloop/backend — Lambda handlers, middleware, domain, repositories (Node.js 22)
+frontend-web/      @careloop/web     — Next.js 16 App Router (Patient, Doctor, Admin)
+frontend-mobile/   @careloop/mobile  — Expo SDK 58 + expo-router (Patient, Doctor) — standalone project
 infra/             AWS SAM template + samconfig (deploy guide: docs/DEPLOYMENT.md)
 postman/           API collection + environment
 docs/              PRD, ARCHITECTURE (canonical), DATABASE, API_SPEC, DEVELOPMENT_PLAN, LOCAL_SETUP, DEPLOYMENT
@@ -35,7 +38,7 @@ instructions.md    Rules for AI coding agents
 npm install
 
 # 2. Web app → http://localhost:3000
-npm run dev -w @medicare/web
+npm run dev -w @careloop/web
 
 # 3. Mobile app (separate project)
 cd frontend-mobile
@@ -43,7 +46,7 @@ npm install
 npx expo start          # scan the QR code with Expo Go, or press "a" for an Android emulator
 ```
 
-After editing `packages/shared`, rebuild it with `npm run build:shared` (or `npm run dev -w @medicare/shared`
+After editing `packages/shared`, rebuild it with `npm run build:shared` (or `npm run dev -w @careloop/shared`
 to watch) so the web and mobile apps pick up the change.
 
 ## Quality checks (same as CI)
@@ -53,7 +56,7 @@ npm run format:check
 npm run lint             # shared + backend (root config) and web (eslint-config-next)
 npm run typecheck
 npm run test:coverage    # Vitest: shared, backend, web — with coverage thresholds
-npx playwright install chromium && npm run test:e2e -w @medicare/web
+npx playwright install chromium && npm run test:e2e -w @careloop/web
 
 cd frontend-mobile && npm run lint && npm run typecheck && npm run test:coverage
 ```

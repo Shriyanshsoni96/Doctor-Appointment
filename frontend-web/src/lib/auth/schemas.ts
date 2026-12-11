@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { emailSchema, personNameSchema, phoneSchema } from '@medicare/shared';
+import { emailSchema, personNameSchema, phoneSchema } from '@careloop/shared';
 
 /**
  * Form schemas for instant feedback. Cognito is authoritative (its password policy is in
@@ -18,7 +18,8 @@ export const codeSchema = z
   .trim()
   .regex(/^\d{6,8}$/, 'Enter the code from the email');
 
-const optionalPhone = z
+/** Text input where blank means "no phone number". */
+export const optionalPhone = z
   .string()
   .trim()
   .transform((value) => (value === '' ? undefined : value))

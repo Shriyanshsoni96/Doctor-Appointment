@@ -1,4 +1,4 @@
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 import { forbidden, notFound } from '../lib/app-error.js';
 import type { AuthContext } from './auth.js';
 

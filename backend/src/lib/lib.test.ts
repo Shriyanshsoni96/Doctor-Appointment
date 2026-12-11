@@ -12,7 +12,7 @@ describe('loadConfig', () => {
     const config = loadConfig({});
     expect(config).toMatchObject({
       stage: 'local',
-      region: 'ap-south-1',
+      region: 'ap-southeast-2',
       allowedOrigins: ['http://localhost:3000'],
       userPoolClientId: undefined,
       bookingLeadMinutes: 60,
@@ -24,7 +24,7 @@ describe('loadConfig', () => {
   it('parses comma-separated origins and numbers', () => {
     const config = loadConfig({
       STAGE: 'dev',
-      TABLE_NAME: 'medicare-dev',
+      TABLE_NAME: 'careloop-dev',
       ALLOWED_ORIGINS: 'https://a.example, https://b.example ,',
       COGNITO_USER_POOL_CLIENT_ID: 'abc123',
       BOOKING_LEAD_MINUTES: '30',
@@ -37,7 +37,7 @@ describe('loadConfig', () => {
   it.each(['dev', 'demo'])(
     'requires COGNITO_USER_POOL_CLIENT_ID in the deployed %s stage (aud check must not be skipped)',
     (STAGE) => {
-      const TABLE_NAME = `medicare-${STAGE}`;
+      const TABLE_NAME = `careloop-${STAGE}`;
       expect(() => loadConfig({ STAGE, TABLE_NAME })).toThrow(
         /Invalid backend configuration: COGNITO_USER_POOL_CLIENT_ID$/,
       );
@@ -47,9 +47,9 @@ describe('loadConfig', () => {
     },
   );
 
-  it('defaults the table name to medicare-{stage} outside deployed stages', () => {
-    expect(loadConfig({}).tableName).toBe('medicare-local');
-    expect(loadConfig({ STAGE: 'test' }).tableName).toBe('medicare-test');
+  it('defaults the table name to careloop-{stage} outside deployed stages', () => {
+    expect(loadConfig({}).tableName).toBe('careloop-local');
+    expect(loadConfig({ STAGE: 'test' }).tableName).toBe('careloop-test');
   });
 
   it.each(['dev', 'demo'])('requires TABLE_NAME in the deployed %s stage', (STAGE) => {
@@ -68,10 +68,10 @@ describe('loadConfig', () => {
 
 describe('loadDataConfig', () => {
   it('needs no HTTP settings (used by the Cognito trigger, which cannot know the client id)', () => {
-    expect(loadDataConfig({ STAGE: 'dev', TABLE_NAME: 'medicare-dev' })).toEqual({
+    expect(loadDataConfig({ STAGE: 'dev', TABLE_NAME: 'careloop-dev' })).toEqual({
       stage: 'dev',
-      region: 'ap-south-1',
-      tableName: 'medicare-dev',
+      region: 'ap-southeast-2',
+      tableName: 'careloop-dev',
     });
   });
 

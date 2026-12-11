@@ -1,7 +1,7 @@
 // Bundles each Lambda (and the seed CLI) into one self-contained ESM file with esbuild.
 //
 // Why not SAM's built-in esbuild builder: it runs `npm install` on the backend folder in
-// isolation, which cannot resolve the local workspace package @medicare/shared. Bundling here
+// isolation, which cannot resolve the local workspace package @careloop/shared. Bundling here
 // inlines shared code; `infra/template.yaml` points CodeUri at the prebuilt folders.
 //
 // Output (git-ignored):
@@ -19,6 +19,7 @@ const dist = join(root, 'dist');
 export const FUNCTIONS = {
   health: 'src/handlers/health.ts',
   users: 'src/handlers/users.ts',
+  'complete-sign-up': 'src/handlers/complete-sign-up.ts',
   'post-confirmation': 'src/handlers/post-confirmation.ts',
 };
 
@@ -56,7 +57,7 @@ for (const [name, entry] of Object.entries(FUNCTIONS)) {
   await writeFile(
     join(outdir, 'package.json'),
     `${JSON.stringify(
-      { name: `medicare-${name}`, version: '1.0.0', private: true, type: 'module' },
+      { name: `careloop-${name}`, version: '1.0.0', private: true, type: 'module' },
       null,
       2,
     )}\n`,

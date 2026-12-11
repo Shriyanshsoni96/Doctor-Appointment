@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_REGION, regionFromUserPoolId } from './region';
 
 /**
  * Public, browser-visible configuration (NEXT_PUBLIC_*). Never put secrets here.
@@ -23,7 +24,10 @@ export function readPublicConfig(
 ): PublicConfig | null {
   const result = schema.safeParse({
     apiUrl: env.NEXT_PUBLIC_API_URL,
-    region: env.NEXT_PUBLIC_AWS_REGION ?? 'ap-south-1',
+    region:
+      regionFromUserPoolId(env.NEXT_PUBLIC_USER_POOL_ID) ??
+      env.NEXT_PUBLIC_AWS_REGION ??
+      DEFAULT_REGION,
     userPoolId: env.NEXT_PUBLIC_USER_POOL_ID,
     userPoolClientId: env.NEXT_PUBLIC_USER_POOL_CLIENT_ID,
   });

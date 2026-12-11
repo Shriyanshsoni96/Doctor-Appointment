@@ -11,7 +11,7 @@ import { AccountRepository, type AccountRecord } from './account-repository.js';
 import { buildAuditItem, buildFeedItem, type WriteContext } from './audit-feed.js';
 import { keys } from './keys.js';
 
-const TABLE = 'medicare-test';
+const TABLE = 'careloop-test';
 const AT = '2026-12-06T10:00:00.000Z';
 
 const account: AccountRecord = {
@@ -153,7 +153,7 @@ describe('audit and feed items', () => {
 
 describe('AccountRepository', () => {
   const ddb = mockClient(DynamoDBDocumentClient);
-  const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-south-1' }));
+  const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-southeast-2' }));
   let repo: AccountRepository;
 
   beforeEach(() => {
@@ -324,6 +324,18 @@ describe('AccountRepository', () => {
         ':nameLower': 'riya  mehta',
         ':GSI3SK': `riya  mehta#${PATIENT_SUB}`,
       });
+    });
+
+    it('null removes the attribute; the audit item still names the field', async () => {
+      ddb.on(TransactWriteCommand).resolves({});
+      await repo.updateProfile(account, { phone: null, gender: 'OTHER' }, ctx);
+      const items = ddb.commandCalls(TransactWriteCommand)[0]?.args[0].input.TransactItems ?? [];
+      expect(items[0]?.Update?.UpdateExpression).toBe(
+        'SET #version = :next, #updatedAt = :updatedAt, #gender = :gender REMOVE #phone',
+      );
+      expect(items[0]?.Update?.ExpressionAttributeNames).toMatchObject({ '#phone': 'phone' });
+      expect(items[0]?.Update?.ExpressionAttributeValues).not.toHaveProperty(':phone');
+      expect(items[1]?.Put?.Item).toMatchObject({ fields: ['phone', 'gender'] });
     });
 
     it('never sends undefined values', async () => {

@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { emailSchema, personNameSchema } from '@medicare/shared';
+import { emailSchema, personNameSchema } from '@careloop/shared';
 import { AccountService } from '../domain/account-service.js';
 import { CognitoIdentityProvider } from '../integrations/cognito.js';
 import { getCognitoClient, getDocumentClient } from '../lib/aws.js';
@@ -11,10 +11,10 @@ import { AccountRepository } from '../repositories/account-repository.js';
  * Creates the first ADMIN (ARCHITECTURE §4: admins are created only by this script).
  * Run by a developer with their own AWS profile — credentials are never stored in the repo:
  *
- *   npm run build -w @medicare/backend
- *   AWS_PROFILE=medicare-dev node backend/dist/scripts/seed-admin.mjs \
+ *   npm run build -w @careloop/backend
+ *   AWS_PROFILE=careloop-dev node backend/dist/scripts/seed-admin.mjs \
  *     --email admin@example.com --name "Platform Admin" \
- *     --user-pool-id ap-south-1_XXXX --table medicare-dev
+ *     --user-pool-id ap-southeast-2_XXXX --table care-loop
  *
  * Idempotent: re-running for the same email changes nothing. Cognito emails a temporary
  * password (SES sandbox: the address must be verified in SES first).
@@ -24,7 +24,7 @@ const argsSchema = z.object({
   name: personNameSchema,
   'user-pool-id': z.string().regex(/^[\w-]+_[0-9a-zA-Z]+$/, 'Expected a Cognito user pool id'),
   table: z.string().min(3),
-  region: z.string().min(1).default('ap-south-1'),
+  region: z.string().min(1).default('ap-southeast-2'),
 });
 export type SeedAdminArgs = z.infer<typeof argsSchema>;
 

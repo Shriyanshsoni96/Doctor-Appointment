@@ -1,5 +1,5 @@
 {
-  "name": "@medicare/web",
+  "name": "@careloop/web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -10,11 +10,12 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:demo": "playwright test --config playwright.demo.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
-    "@medicare/shared": "*",
+    "@careloop/shared": "*",
     "@tanstack/react-query": "^5.108.5",
     "aws-amplify": "^6.22.2",
     "next": "16.5.0",

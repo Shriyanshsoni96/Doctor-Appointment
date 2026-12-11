@@ -1,11 +1,11 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda';
-import type { ErrorDetail } from '@medicare/shared';
+import type { ErrorDetail } from '@careloop/shared';
 import type { z } from 'zod';
 import { AppError, validationError } from '../lib/app-error.js';
 
 /**
  * Input validation helpers. Every handler validates body, query and path
- * parameters with a zod schema from @medicare/shared before any business logic runs.
+ * parameters with a zod schema from @careloop/shared before any business logic runs.
  */
 
 export function zodIssuesToDetails(error: z.ZodError): ErrorDetail[] {

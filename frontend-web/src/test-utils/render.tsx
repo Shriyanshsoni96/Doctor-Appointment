@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
-import { ApiClient } from '@medicare/shared';
+import { ApiClient } from '@careloop/shared';
 import { ApiProvider } from '@/lib/api/ApiProvider';
 import type { AuthClient, Session } from '@/lib/auth/auth-client';
 import { AuthProvider } from '@/lib/auth/AuthProvider';
@@ -27,6 +27,7 @@ export function fakeAuthClient(session: Session | null = null): FakeAuthClient {
     requestPasswordReset: vi.fn<AuthClient['requestPasswordReset']>().mockResolvedValue(undefined),
     confirmPasswordReset: vi.fn<AuthClient['confirmPasswordReset']>().mockResolvedValue(undefined),
     getSession: vi.fn<AuthClient['getSession']>().mockResolvedValue(session),
+    refreshSession: vi.fn<AuthClient['refreshSession']>().mockResolvedValue(session),
     getIdToken: vi.fn<AuthClient['getIdToken']>().mockResolvedValue(session ? ID_TOKEN : null),
     signOut: vi.fn<AuthClient['signOut']>().mockResolvedValue(undefined),
   };

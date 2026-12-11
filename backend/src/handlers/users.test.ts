@@ -16,7 +16,7 @@ import { createUsersHandler, handler as lambdaEntry } from './users.js';
 
 const NOW = '2026-12-06T10:00:00.000Z';
 const ddb = mockClient(DynamoDBDocumentClient);
-const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-south-1' }));
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-southeast-2' }));
 
 function storedAccount(userId: string, role: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -42,7 +42,7 @@ function storedAccount(userId: string, role: string, overrides: Record<string, u
 }
 
 const handler = createUsersHandler({
-  accounts: new AccountRepository(client, 'medicare-test'),
+  accounts: new AccountRepository(client, 'careloop-test'),
   clock: fixedClock(NOW),
 });
 
@@ -96,7 +96,7 @@ describe('GET /me', () => {
     // Reads use the caller id from the token — and only that key.
     for (const call of ddb.commandCalls(GetCommand)) {
       expect(call.args[0].input).toEqual({
-        TableName: 'medicare-test',
+        TableName: 'careloop-test',
         Key: { PK: `USER#${sub}`, SK: 'ACCOUNT' },
         ConsistentRead: true,
       });
@@ -186,12 +186,26 @@ describe('PATCH /me', () => {
     ['no field to update', { expectedVersion: 3 }],
     ['invalid phone', { phone: '98123', expectedVersion: 3 }],
     ['name too short', { name: 'R', expectedVersion: 3 }],
+    ['clearing the required name', { name: null, expectedVersion: 3 }],
     ['invalid date', { dateOfBirth: '2026-13-40', expectedVersion: 3 }],
+    ['date of birth in the future', { dateOfBirth: '2099-01-01', expectedVersion: 3 }],
+    ['date of birth before 1900', { dateOfBirth: '1899-12-31', expectedVersion: 3 }],
   ])('400 VALIDATION_ERROR — %s — and nothing is written', async (_label, body) => {
     const result = await handler(patchMe(body), lambdaContext);
     expect(result.statusCode).toBe(400);
     expect(parse(result.body).error?.code).toBe('VALIDATION_ERROR');
     expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+  });
+
+  it('null clears an optional field and the response no longer contains it', async () => {
+    ddb.on(GetCommand).resolves({
+      Item: storedAccount(PATIENT_SUB, 'PATIENT', { phone: '+919812345678', gender: 'FEMALE' }),
+    });
+    ddb.on(TransactWriteCommand).resolves({});
+    const result = await handler(patchMe({ phone: null, expectedVersion: 3 }), lambdaContext);
+    expect(result.statusCode).toBe(200);
+    expect(parse(result.body).data).toMatchObject({ gender: 'FEMALE', version: 4 });
+    expect(parse(result.body).data).not.toHaveProperty('phone');
   });
 
   it('400 for malformed JSON', async () => {
@@ -282,7 +296,7 @@ describe('router', () => {
 });
 
 describe('Lambda entry point', () => {
-  it('wires the real repository from configuration (table medicare-{stage})', async () => {
+  it('wires the real repository from configuration (table careloop-{stage})', async () => {
     ddb.on(GetCommand).resolves({
       Item: storedAccount(PATIENT_SUB, 'PATIENT', {
         dateOfBirth: '1990-05-01',
@@ -295,6 +309,6 @@ describe('Lambda entry point', () => {
       dateOfBirth: '1990-05-01',
       phone: '+919812345678',
     });
-    expect(ddb.commandCalls(GetCommand)[0]?.args[0].input.TableName).toBe('medicare-local');
+    expect(ddb.commandCalls(GetCommand)[0]?.args[0].input.TableName).toBe('careloop-local');
   });
 });

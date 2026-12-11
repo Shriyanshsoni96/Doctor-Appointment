@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "MEDICARE API",
-    "description": "Skeleton collection for the MEDICARE REST API (docs/API_SPEC.md). Folders mirror the API sections; requests are added as each phase is implemented. Authentication: set `idToken` in the environment (Cognito ID token). Mutating POSTs send a fresh `Idempotency-Key` via the {{$guid}} dynamic variable. Never commit tokens.",
+    "name": "CareLoop API",
+    "description": "Skeleton collection for the CareLoop REST API (docs/API_SPEC.md). Folders mirror the API sections; requests are added as each phase is implemented. Authentication: set `idToken` in the environment (Cognito ID token). Mutating POSTs send a fresh `Idempotency-Key` via the {{$guid}} dynamic variable. Never commit tokens.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -259,6 +259,47 @@
           }
         },
         {
+          "name": "PATCH /me clears the phone (null)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and the phone is no longer returned', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data).to.not.have.property('phone');",
+                  "  pm.collectionVariables.set('meVersion', pm.response.json().data.version);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": null,\n  \"expectedVersion\": {{meVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["me"]
+            }
+          }
+        },
+        {
           "name": "PATCH /me with invalid phone → 400",
           "event": [
             {
@@ -397,6 +438,99 @@
               "raw": "{{baseUrl}}/me",
               "host": ["{{baseUrl}}"],
               "path": ["me"]
+            }
+          }
+        },
+        {
+          "name": "POST /me/complete-sign-up (already complete patient)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and nothing changed', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const account = pm.response.json().data;",
+                  "  pm.expect(account.role).to.eql('PATIENT');",
+                  "  pm.expect(account.version).to.eql(Number(pm.collectionVariables.get('meVersion')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/complete-sign-up",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "complete-sign-up"]
+            },
+            "description": "Needs a PATIENT token. A doctor or admin gets 403 FORBIDDEN."
+          }
+        },
+        {
+          "name": "POST /me/complete-sign-up with a role field → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR (a role can never be requested)', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me/complete-sign-up",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "complete-sign-up"]
+            }
+          }
+        },
+        {
+          "name": "POST /me/complete-sign-up without token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/complete-sign-up",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "complete-sign-up"]
             }
           }
         }

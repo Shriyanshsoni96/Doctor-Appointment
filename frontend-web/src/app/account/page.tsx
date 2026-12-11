@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { AccountForm } from '@/components/account/AccountForm';
 
-export const metadata: Metadata = { title: 'Your account · MEDICARE' };
+export const metadata: Metadata = { title: 'Your account · CareLoop' };
 
 export default function AccountPage() {
   return (

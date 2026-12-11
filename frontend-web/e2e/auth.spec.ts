@@ -52,6 +52,6 @@ test('forgot-password and sign-up are reachable from sign-in', async ({ page }) 
   await page.getByRole('link', { name: 'Forgot password?' }).click();
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to sign in' }).click();
-  await page.getByRole('link', { name: 'Create an account' }).click();
+  await page.getByRole('link', { name: 'Create a patient account' }).click();
   await expect(page.getByRole('heading', { name: 'Create your patient account' })).toBeVisible();
 });

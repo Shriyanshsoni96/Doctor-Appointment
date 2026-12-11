@@ -1,8 +1,8 @@
 {
-  "name": "@medicare/backend",
+  "name": "@careloop/backend",
   "version": "0.1.0",
   "private": true,
-  "description": "MEDICARE AWS Lambda backend (Node.js 22, TypeScript).",
+  "description": "CareLoop AWS Lambda backend (Node.js 22, TypeScript).",
   "type": "module",
   "scripts": {
     "build": "node scripts/bundle.mjs",
@@ -16,7 +16,7 @@
     "@aws-sdk/client-cognito-identity-provider": "^3.1185.0",
     "@aws-sdk/client-dynamodb": "^3.1185.0",
     "@aws-sdk/lib-dynamodb": "^3.1185.0",
-    "@medicare/shared": "*",
+    "@careloop/shared": "*",
     "ulid": "^3.0.2",
     "zod": "^4.6.7"
   },

@@ -28,7 +28,7 @@ describe('toErrorResult', () => {
   });
 
   it('hides unexpected errors behind a generic 500', () => {
-    const result = toErrorResult(new Error('DynamoDB table medicare-dev secret detail'), 'req-3');
+    const result = toErrorResult(new Error('DynamoDB table careloop-dev secret detail'), 'req-3');
     expect(result.statusCode).toBe(500);
     expect(result.body).not.toContain('secret detail');
     expect(JSON.parse(result.body)).toEqual({

@@ -1,4 +1,4 @@
-# MEDICARE — System Architecture
+# CareLoop — System Architecture
 
 > Status: **APPROVED IN PRINCIPLE — revision 2** (2026-12-06). Decisions D1–D15 are approved (see `DEVELOPMENT_PLAN.md §2`). This is the canonical architecture document.
 
@@ -8,13 +8,13 @@ The website and the phone app are just **screens**. Every important rule lives i
 
 Both apps work the same way:
 1. They sign the user in with **Amazon Cognito** and receive signed tokens (JWTs).
-2. They send the ID token with every request to **API Gateway** (`ap-south-1`, Mumbai).
+2. They send the ID token with every request to **API Gateway** (`ap-southeast-2`, Sydney).
 3. API Gateway checks the token's signature and expiry, then calls a **Lambda** function.
 4. The Lambda:
    - re-checks the user's account status, role and ownership,
    - validates the input,
    - applies the business rules,
-   - reads or writes **DynamoDB** (data) and issues short-lived links to **S3** (PDFs).
+   - reads or writes **DynamoDB** (data) and issues short-lived links to **S3** (report files).
 5. A **DynamoDB Stream** feeds an **event processor**, which creates in-app notifications, sends SES emails, pushes real-time updates over WebSocket and updates analytics.
 
 ```
@@ -23,7 +23,7 @@ Both apps work the same way:
  │ Patient/Doctor/  │      │  Patient / Doctor     │  Razorpay via WebView
  │ Admin            │      └──────────┬────────────┘
  └────────┬─────────┘                 │
-          │   @medicare/shared: types, zod schemas, typed API client (no business rules)
+          │   @careloop/shared: types, zod schemas, typed API client (no business rules)
           ├──── sign-up / sign-in (password or email OTP) ───────────┐
           │                                                         ▼
           │  HTTPS + ID token (REST)    WSS + ID token     ┌────────────────────┐
@@ -49,7 +49,7 @@ Both apps work the same way:
      ▼              ▼
  ┌────────────────┐ ┌───────────────────┐ ┌──────────────────────────────────────────┐
  │event-processor │ │ report-finalizer  │ │ EventBridge Scheduler jobs (GSI4 queues) │
- │ notif + SES +  │ │ size + %PDF check │ │ holds · unanswered · refunds · uploads   │
+ │ notif + SES +  │ │ size + type check │ │ holds · unanswered · refunds · uploads   │
  │ WS push + stats│ └───────────────────┘ └──────────────────────────────────────────┘
  └────────────────┘     All functions → CloudWatch Logs / Metrics / Alarms, X-Ray
 ```
@@ -68,7 +68,7 @@ Both apps work the same way:
 │   │   ├── integrations/    # razorpay, ses, websocket push
 │   │   └── lib/             # ulid, clock, cursor signing, config
 │   └── tests/               # integration tests
-├── packages/shared/         # @medicare/shared — types, zod schemas, enums, error codes, API client
+├── packages/shared/         # @careloop/shared — types, zod schemas, enums, error codes, API client
 ├── frontend-web/            # Next.js App Router
 ├── frontend-mobile/         # Expo (expo-router)
 ├── infra/                   # AWS SAM template, samconfig, seed scripts
@@ -79,7 +79,7 @@ Both apps work the same way:
 ```
 
 ### What is shared vs. backend-only
-| `@medicare/shared` | Backend only |
+| `@careloop/shared` | Backend only |
 |---|---|
 | Request/response types, zod schemas (backend uses them for **authoritative** validation; clients use them for instant form feedback) | State machine, refund policy (D9), pricing |
 | Enums, error codes | Authorization rules |
@@ -111,13 +111,16 @@ API GW authorizer (JWT) → handler → middleware:
 |---|---|
 | Feature plan | **Essentials** is required for passwordless email OTP (choice-based `USER_AUTH` flow). Lite returns `FeatureUnavailableInTierException`. Essentials has a free tier of 10,000 MAU for direct sign-in users. |
 | Email sending | Email OTP **requires the user pool to send email through Amazon SES** (`EmailSendingAccount: DEVELOPER`), not the Cognito default sender. |
-| SES identity region | A pool in Mumbai can use an SES identity in Mumbai, N. Virginia, Oregon or Ireland. We use **ap-south-1** (same region, recommended by AWS). |
+| SES identity region | A pool in Sydney can use an SES identity in Sydney, N. Virginia, Oregon or Ireland. We use **ap-southeast-2** (same region, recommended by AWS). |
 | SES sandbox (D5) | In sandbox, SES (and therefore Cognito) can email **only verified addresses**. Every test user's email, including sign-up OTP codes, must be verified in SES. Open public sign-up needs SES production access before a live demo with unverified emails (blocker B1). |
 | App client | `ALLOW_USER_AUTH`, `ALLOW_USER_SRP_AUTH`, `ALLOW_REFRESH_TOKEN_AUTH`; no client secret (public clients); first-factor options `PASSWORD`, `EMAIL_OTP`. |
 
 **Flows:**
-- **Patient sign-up:** email + password → Cognito emails a 6-digit code → confirm → the **PostConfirmation** trigger creates `USER#/ACCOUNT` and adds the user to `PATIENT` (idempotent; a re-run repairs a partial failure; never adds `PATIENT` to an existing non-patient account; ignores forgot-password confirmations).
-  - IAM trade-off: the trigger's `AdminAddUserToGroup` permission is scoped to `userpool/*` in this account and region, because referencing the pool ARN would create a circular template dependency (pool → trigger → pool).
+- **Patient sign-up:** email + password → Cognito emails a 6-digit code → confirm → the **PostConfirmation** trigger creates `USER#/ACCOUNT` and adds the user to `PATIENT` (idempotent; never adds `PATIENT` to an existing non-patient account; ignores forgot-password confirmations).
+  - **Interrupted sign-up:** Cognito confirms the user *before* the trigger runs and does not reliably run it again after an error. The trigger therefore first marks the user `custom:origin = SELF_SIGN_UP`, then creates the account, then adds the group. If a later step fails, `POST /me/complete-sign-up` (its own Lambda) finishes the work after sign-in (API_SPEC §4.1).
+  - **`custom:origin`** is `SELF_SIGN_UP` (written by the trigger) or `ADMIN_INVITE` (written in the same call that creates an invited user). The app client can neither read nor write it. A missing or unknown value is refused, so an invited doctor or admin whose setup failed can never become a patient.
+  - **Known limit:** if the trigger never ran, or could not write the marker and also failed later, the user stays without a role until an operator checks them (DEPLOYMENT §8).
+  - IAM trade-off: the trigger's `AdminAddUserToGroup` and `AdminUpdateUserAttributes` permissions are scoped to `userpool/*` in this account and region, because referencing the pool ARN would create a circular template dependency (pool → trigger → pool).
 - **Sign-in:** password (SRP) **or** passwordless email OTP.
 - **Doctors:** created by an admin (`AdminCreateUser` invite + `AdminAddUserToGroup` + `ACCOUNT` and `DOCTOR#/PUBLIC` items in one transaction). Doctors use **both web and mobile**.
 - **Admins:** created by a seed script. Admins are web-only (D3).
@@ -215,14 +218,14 @@ Client                     Backend                                     Razorpay
 **Upload (presigned PUT, approved for v1):**
 1. Client calls `POST /reports/upload-url` with `{fileName, contentType, sizeBytes, title}`.
 2. Backend enforces:
-   - `contentType == application/pdf`
+   - `contentType` is `application/pdf`, `image/jpeg` or `image/png`
    - `1 ≤ sizeBytes ≤ 5,242,880`
-   - file name ends with `.pdf`
+   - the file name extension matches the type (`.pdf`; `.jpg`/`.jpeg`; `.png`)
 3. Backend creates the report `PENDING_UPLOAD` (GSI4 `UPLOAD_PENDING`) and returns a **presigned PUT** valid **300 s**, with `Content-Type` **and `Content-Length` included in the signature**. S3 therefore rejects a body whose length differs from the declared, already-validated size. This signing behaviour will be verified with a test in Phase 5.
 4. Client PUTs the file directly to S3. The file never passes through Lambda.
 5. S3 `ObjectCreated` triggers **report-finalizer**, which re-checks (defence in depth):
    - `HeadObject` size ≤ 5 MB and equal to the declared size
-   - the first bytes are `%PDF-`
+   - the first bytes match the declared type: PDF `%PDF-`, JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A` (`matchesReportSignature` in `packages/shared`). This proves the file type, not that the file is free of malware; downloads are therefore always served as attachments
    - Pass → `AVAILABLE`. Fail → object deleted, report `REJECTED`.
 6. Abandoned uploads (no object after 15 min) are cleaned up by a scheduler job (GSI4 `UPLOAD_PENDING`).
 
@@ -236,15 +239,15 @@ Client                     Backend                                     Razorpay
 - **SSE-S3** default encryption (D7).
 - Bucket policy denies non-TLS (`aws:SecureTransport=false`).
 - Versioning on; noncurrent versions expire after 30 days.
-- CORS allows only the web app's origin, methods `PUT`/`GET`.
-- Object keys look like `patients/{patientId}/reports/{reportId}.pdf`. They contain no names or titles, and are not secrets.
+- CORS allows only the `AllowedOrigins` of the stage, methods `PUT`/`GET`.
+- Object keys look like `patients/{patientId}/reports/{reportId}.{pdf|jpg|png}`; the extension comes from the validated type, never from the client's file name. They contain no names or titles, and are not secrets.
 
 ## 9. Notifications and real-time (D4, D5)
 
 - Business code only writes data.
 - The DynamoDB Stream triggers `event-processor` (batch with retries; failures go to an SQS DLQ with an alarm). For appointment, payment, refund, prescription and share changes it:
   1. writes `NOTIF` items and their feed entries (in-app notification centre),
-  2. sends **SES** email with **no medical content** ("Your appointment status changed — open MEDICARE to view"),
+  2. sends **SES** email with **no medical content** ("Your appointment status changed — open CareLoop to view"),
   3. pushes `{type, id, status, version}` over the **API Gateway WebSocket** to the user's open connections,
   4. updates `STATS#DAILY` counters.
 - Clients refetch details over REST, so authorization stays in one place.
@@ -285,11 +288,12 @@ Client                     Backend                                     Razorpay
   - first download of a report
 - **Refund note:** an offline cancel is refunded according to the time it reaches the server. The app shows this warning when it queues the cancel.
 - **APK:** `eas build -p android --profile preview` (EAS cloud build, Expo account).
-- **Monorepo (resolved in Phase 0, risk R4):** Next.js 16.5 uses React 19.3.1 while Expo SDK 58 pins React 19.3.0, so `frontend-mobile` is a **standalone project** (own lockfile) rather than an npm workspace. It consumes `@medicare/shared` through a `file:` dependency; `metro.config.js` watches the shared folder and resolves its dependencies from the mobile app's own `node_modules`.
+- **Monorepo (resolved in Phase 0, risk R4):** Next.js 16.5 uses React 19.3.1 while Expo SDK 58 pins React 19.3.0, so `frontend-mobile` is a **standalone project** (own lockfile) rather than an npm workspace. It consumes `@careloop/shared` through a `file:` dependency; `metro.config.js` watches the shared folder and resolves its dependencies from the mobile app's own `node_modules`.
 
 ## 11. Web application (D3, D11)
 - Next.js App Router, TypeScript.
 - Route groups: `(auth)`, `(patient)`, `(doctor)`, `(admin)`. Doctors have the full web experience; Admin exists only on the web.
+- **Signed in without a role** (interrupted sign-up, §4): `CompleteSignUp` replaces the page or sign-in form. It calls `POST /me/complete-sign-up` once, forces a token refresh to receive the role, and continues. Temporary failures keep the session and offer "Try again"; a refusal offers only sign-out; details the server could not store are asked for again. The mobile app must do the same in Phase 9.
 - Data pages are client-rendered behind auth. TanStack Query caches data; WebSocket events invalidate queries.
 - Recharts for the admin dashboard.
 - Security headers in `next.config` (CSP allowing `checkout.razorpay.com`, HSTS, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`).
@@ -312,16 +316,16 @@ Client                     Backend                                     Razorpay
 | Rate limiting (D6) | API Gateway stage + per-method throttles; Cognito built-in auth throttles; reserved concurrency on webhook; WAF optional later |
 | Input safety | zod schemas, 64 KB body cap, DynamoDB expression values (no string-built queries) |
 | Web | React escaping + CSP (`frontend-web/src/lib/csp.ts`: connect-src limited to API/WebSocket/Cognito; `script-src 'unsafe-inline'` until nonce-based CSP in Phase 10); bearer tokens (no cookies → no CSRF) |
-| Mobile | Tokens in `expo-secure-store`; SQLite holds no PDFs unless the user downloads one; downloads saved in app-private storage |
+| Mobile | Tokens in `expo-secure-store`; SQLite holds no report files unless the user downloads one; downloads saved in app-private storage |
 | Secrets | Secrets Manager; `.env` git-ignored; `.env.example` committed with dummies |
 
 ## 13. Environments and configuration
 | Env | Stack | Notes |
 |---|---|---|
-| `dev` | `medicare-dev` | SES sandbox, Razorpay test keys |
-| `demo` | `medicare-demo` | Same template, different parameters |
+| `dev` | `careloop-dev` | SES sandbox, Razorpay test keys |
+| `demo` | `careloop-demo` | Same template, different parameters |
 
-- Region **ap-south-1**.
+- Region **ap-southeast-2** (Sydney; D1). Medical data is therefore stored in Australia.
 - SAM parameters → Lambda environment variables (table, bucket, allowed origins, `BOOKING_LEAD_MINUTES`, `HOLD_MINUTES=10`). Secrets are fetched at runtime.
 - Web: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `NEXT_PUBLIC_USER_POOL_ID`, `NEXT_PUBLIC_USER_POOL_CLIENT_ID`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`.
 - Mobile: the same public values via `app.config.ts` → `extra`.
@@ -336,7 +340,7 @@ Client                     Backend                                     Razorpay
 
 ## 15. Deployment and CI (D14)
 - `infra/template.yaml` (AWS SAM) defines all resources.
-- Build and deploy: `npm run build -w @medicare/backend` (esbuild bundles each Lambda, inlining `@medicare/shared`) → `sam validate --lint` → `sam build` → `sam deploy --config-env dev`. **Manual deploys only, and only after approval.** Step-by-step: `docs/DEPLOYMENT.md`.
+- Build and deploy: `npm run build -w @careloop/backend` (esbuild bundles each Lambda, inlining `@careloop/shared`) → `sam validate --lint` → `sam build` → `sam deploy --config-env dev`. **Manual deploys only, and only after approval.** Step-by-step: `docs/DEPLOYMENT.md`.
 - **GitHub Actions** on push/PR runs lint, typecheck and unit tests for all workspaces, plus Playwright against a local web build with a mocked API. No automatic deployment.
 
 ## 16. Key trade-offs (for the evaluation)

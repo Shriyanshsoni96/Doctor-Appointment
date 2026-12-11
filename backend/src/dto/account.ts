@@ -1,4 +1,4 @@
-import type { Account } from '@medicare/shared';
+import type { Account } from '@careloop/shared';
 import type { AccountRecord } from '../repositories/account-repository.js';
 
 /**

@@ -1,4 +1,4 @@
-# Instructions for AI Coding Agents — MEDICARE
+# Instructions for AI Coding Agents — CareLoop
 
 Read this file completely before changing anything in this repository.
 
@@ -40,7 +40,7 @@ If code and docs disagree, **stop and ask** — do not silently pick one. If you
 ## 3. Repository layout
 ```
 backend/            Lambda code: handlers → middleware → domain → repositories
-packages/shared/    @medicare/shared (types, schemas, API client)
+packages/shared/    @careloop/shared (types, schemas, API client)
 frontend-web/       Next.js App Router (TypeScript)
 frontend-mobile/    Expo + expo-router (TypeScript), offline-first
 infra/              AWS SAM template + scripts
@@ -70,10 +70,10 @@ npm install                 # only after approval of new deps
 npm run lint
 npm run typecheck
 npm test                    # shared, backend, web
-npm run test -w @medicare/backend
-npm run dev -w @medicare/web
+npm run test -w @careloop/backend
+npm run dev -w @careloop/web
 cd frontend-mobile && npm install && npx expo start   # standalone Expo project
-npm run build -w @medicare/backend          # esbuild bundles → backend/dist/functions/*
+npm run build -w @careloop/backend          # esbuild bundles → backend/dist/functions/*
 cd infra && sam validate --lint && sam build
 sam deploy --config-env dev                 # only with explicit approval (docs/DEPLOYMENT.md)
 ```

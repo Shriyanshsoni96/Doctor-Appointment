@@ -33,7 +33,7 @@ jobs:
       - name: Unit tests with coverage thresholds
         run: npm run test:coverage
       - name: Bundle Lambdas (esbuild, as deployed by SAM)
-        run: npm run build -w @medicare/backend
+        run: npm run build -w @careloop/backend
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v7
@@ -60,7 +60,8 @@ jobs:
       - name: Install Chromium
         working-directory: frontend-web
         run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -w @medicare/web
+      - run: npm run test:e2e -w @careloop/web
+      - run: npm run test:e2e:demo -w @careloop/web
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7

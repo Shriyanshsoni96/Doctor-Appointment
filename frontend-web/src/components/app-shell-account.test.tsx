@@ -1,6 +1,6 @@
-import { renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Account } from '@medicare/shared';
+import type { Account } from '@careloop/shared';
 import { useApi } from '@/lib/api/ApiProvider';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import {
@@ -10,9 +10,8 @@ import {
   jsonResponse,
   renderWithProviders,
 } from '@/test-utils/render';
-import { AccountForm } from './account/AccountForm';
+import { AccountForm, ME_QUERY_KEY } from './account/AccountForm';
 import { AppShell } from './layout/AppShell';
-import { DashboardPlaceholder } from './layout/DashboardPlaceholder';
 
 const patient = { userId: 'u1', email: 'riya@example.com', role: 'PATIENT' as const };
 
@@ -44,21 +43,20 @@ describe('AppShell / role guard (UI only; the API enforces roles)', () => {
     const auth = fakeAuthClient(patient);
     const { user, router } = renderWithProviders(
       <AppShell roles={['PATIENT']}>
-        <DashboardPlaceholder title="Patient dashboard" upcoming={['Book appointments']} />
+        <h1>Patient dashboard</h1>
       </AppShell>,
       { auth },
     );
     expect(await screen.findByRole('heading', { name: 'Patient dashboard' })).toBeInTheDocument();
     expect(screen.getByText('Patient')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'MEDICARE' })).toHaveAttribute('href', '/patient');
-    expect(screen.getByText('Book appointments')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CareLoop' })).toHaveAttribute('href', '/patient');
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(auth.signOut).toHaveBeenCalled();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'));
   });
 
-  it('explains when the account has no role, and offers sign-out', async () => {
+  it('shows no private content to a user without a role, and offers sign-out', async () => {
     const auth = fakeAuthClient({ ...patient, role: null });
     const { user } = renderWithProviders(
       <AppShell roles={['PATIENT']}>
@@ -66,7 +64,9 @@ describe('AppShell / role guard (UI only; the API enforces roles)', () => {
       </AppShell>,
       { auth },
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent('no role assigned');
+    // The setup request fails here (no network in tests); see complete-sign-up.test.tsx.
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not finish setting up');
+    expect(screen.queryByText('private')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(auth.signOut).toHaveBeenCalled();
   });
@@ -140,7 +140,38 @@ describe('AccountForm (GET /me, PATCH /me)', () => {
     });
   });
 
-  it('on 409 VERSION_CONFLICT loads the server copy and asks the user to review', async () => {
+  it('clears emptied optional fields by sending null', async () => {
+    const stored = {
+      ...account,
+      phone: '+919812345678',
+      dateOfBirth: '1990-05-01',
+      gender: 'FEMALE' as const,
+    };
+    const fetchImpl = mockApi(
+      jsonResponse(200, { data: { account: stored } }),
+      jsonResponse(200, { data: { ...account, version: 4 } }),
+    );
+    const { user } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    await user.clear(await screen.findByLabelText('Mobile number'));
+    await user.clear(screen.getByLabelText('Date of birth'));
+    await user.selectOptions(screen.getByLabelText('Gender'), '');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Your details were saved.')).toBeInTheDocument();
+    expect(JSON.parse(fetchImpl.mock.calls[1]?.[1]?.body as string)).toEqual({
+      name: 'Riya Shah',
+      phone: null,
+      dateOfBirth: null,
+      gender: null,
+      expectedVersion: 3,
+    });
+    expect(screen.getByLabelText('Mobile number')).toHaveValue('');
+  });
+
+  it('on 409 VERSION_CONFLICT keeps the edit, shows the saved value and lets the user discard', async () => {
     const fetchImpl = mockApi(
       jsonResponse(200, { data: { account } }),
       jsonResponse(409, {
@@ -161,6 +192,80 @@ describe('AccountForm (GET /me, PATCH /me)', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText(/changed elsewhere/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Full name')).toHaveValue('Riya S');
+    expect(screen.getByText('Full name: Riya Mehta')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Discard my edits' }));
+    expect(screen.getByLabelText('Full name')).toHaveValue('Riya Mehta');
+    expect(screen.queryByText(/changed elsewhere/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  it('a background reload keeps unsaved edits; saving reports the conflict, then merges', async () => {
+    const elsewhere = { ...account, phone: '+919900000000', version: 5 };
+    const fetchImpl = mockApi(
+      jsonResponse(200, { data: { account } }),
+      jsonResponse(200, { data: { account: elsewhere } }), // background reload
+      jsonResponse(409, {
+        error: {
+          code: 'VERSION_CONFLICT',
+          message: 'changed',
+          details: { current: elsewhere },
+          requestId: 'r1',
+        },
+      }),
+      jsonResponse(200, { data: { ...elsewhere, name: 'Riya S', version: 6 } }),
+    );
+    const { user, queryClient } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    const name = await screen.findByLabelText('Full name');
+    await user.clear(name);
+    await user.type(name, 'Riya S');
+
+    await act(() => queryClient.refetchQueries({ queryKey: ME_QUERY_KEY }));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(name).toHaveValue('Riya S');
+
+    const bodyOf = (call: number) =>
+      JSON.parse(fetchImpl.mock.calls[call]?.[1]?.body as string) as Record<string, unknown>;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/kept your unsaved edits/)).toBeInTheDocument();
+    // The version the edits started from — not the reloaded one, which would hide the conflict.
+    expect(bodyOf(2).expectedVersion).toBe(3);
+    expect(name).toHaveValue('Riya S');
+    expect(screen.getByLabelText('Mobile number')).toHaveValue('+919900000000');
+    expect(screen.queryByText('Currently saved:')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Your details were saved.')).toBeInTheDocument();
+    expect(bodyOf(3)).toEqual({ name: 'Riya S', phone: '+919900000000', expectedVersion: 5 });
+  });
+
+  it('a failed background reload keeps the form and its unsaved edits', async () => {
+    const fetchImpl = mockApi(jsonResponse(200, { data: { account } }), jsonResponse(500, {}));
+    const { user, queryClient } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    await user.type(await screen.findByLabelText('Full name'), ' Mehta');
+    await act(() => queryClient.refetchQueries({ queryKey: ME_QUERY_KEY }));
+    expect(queryClient.getQueryState(ME_QUERY_KEY)?.status).toBe('error');
+    expect(screen.getByLabelText('Full name')).toHaveValue('Riya Shah Mehta');
+  });
+
+  it('a background reload refreshes a form without unsaved edits', async () => {
+    const fetchImpl = mockApi(
+      jsonResponse(200, { data: { account } }),
+      jsonResponse(200, { data: { account: { ...account, name: 'Riya Mehta', version: 4 } } }),
+    );
+    const { queryClient } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    expect(await screen.findByDisplayValue('Riya Shah')).toBeInTheDocument();
+    await act(() => queryClient.refetchQueries({ queryKey: ME_QUERY_KEY }));
     expect(await screen.findByDisplayValue('Riya Mehta')).toBeInTheDocument();
   });
 
@@ -184,6 +289,24 @@ describe('AccountForm (GET /me, PATCH /me)', () => {
     await user.type(screen.getByLabelText('Mobile number'), '+919812345678');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This account is disabled');
+  });
+
+  it('rejects an impossible date of birth before calling the API', async () => {
+    const fetchImpl = mockApi(jsonResponse(200, { data: { account } }));
+    const { user } = renderWithProviders(<AccountForm />, {
+      auth: fakeAuthClient(patient),
+      fetchImpl,
+    });
+    const dateOfBirth = await screen.findByLabelText('Date of birth');
+    await user.type(dateOfBirth, '2099-01-01');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Date of birth cannot be in the future')).toBeInTheDocument();
+
+    await user.clear(dateOfBirth);
+    await user.type(dateOfBirth, '1899-12-31');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Enter a date from 1900 onwards')).toBeInTheDocument();
+    expect(fetchImpl).toHaveBeenCalledTimes(1); // only the initial GET
   });
 
   it('shows a generic message for non-API failures and a load error', async () => {

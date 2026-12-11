@@ -1,6 +1,6 @@
-# MEDICARE — Local Machine Setup (Windows)
+# CareLoop — Local Machine Setup (Windows)
 
-> Last updated: 2026-12-06. Covers the repo location, GitHub, and the AWS tools needed from Phase 1.
+> Last updated: 2026-12-11. Covers the repo location, GitHub, and the AWS tools needed from Phase 1.
 > Nothing here creates AWS resources. Every install below needs the project owner's approval first.
 
 ## 1. Repository location
@@ -13,6 +13,9 @@ Verified after the move (2026-12-06): `git fsck` clean, identical HEAD and histo
 production build, and `expo export --platform android`.
 
 Open the project in VS Code with **File → Open Folder → `C:\dev\Doctor-Appointment`**.
+
+**If every web test fails with `Invalid Chai property: toBeInTheDocument`**, the terminal's path starts with a
+lowercase `c:\` and Vitest loads two copies of itself. Run `Set-Location C:\dev\Doctor-Appointment` and retry.
 
 ## 2. GitHub
 
@@ -74,18 +77,18 @@ Recommended: **IAM Identity Center (SSO)** with short-lived credentials, not lon
    `AdministratorAccess` permission set (development account only).
 3. On this machine:
    ```powershell
-   aws configure sso --profile medicare-dev
-   #   SSO start URL: (from Identity Center)   SSO region: ap-south-1
-   #   default client region: ap-south-1       output: json
-   aws sts get-caller-identity --profile medicare-dev   # shows account id + role, proves it works
+   aws configure sso --profile careloop-dev
+   #   SSO start URL: (from Identity Center)   SSO region: ap-southeast-2
+   #   default client region: ap-southeast-2       output: json
+   aws sts get-caller-identity --profile careloop-dev   # shows account id + role, proves it works
    ```
-4. Sessions expire; renew with `aws sso login --profile medicare-dev`.
+4. Sessions expire; renew with `aws sso login --profile careloop-dev`.
 
 Fallback if SSO is not possible: an IAM user with an access key, stored only by
-`aws configure --profile medicare-dev` (it writes `%USERPROFILE%\.aws\credentials`, outside the repo).
+`aws configure --profile careloop-dev` (it writes `%USERPROFILE%\.aws\credentials`, outside the repo).
 
 ## 5. SES sandbox (blocker B1)
 
 In development, Cognito OTP and notification emails reach only **verified** addresses.
-SES console (ap-south-1) → **Verified identities** → add each tester's email and click the
+SES console (ap-southeast-2) → **Verified identities** → add each tester's email and click the
 link AWS sends. Request production access ~1 week before the evaluation.

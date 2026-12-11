@@ -4,7 +4,7 @@ import { isErrorCode, NETWORK_ERROR, type ClientErrorCode, type ErrorDetail } fr
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface ApiClientOptions {
-  /** e.g. https://abc.execute-api.ap-south-1.amazonaws.com/dev */
+  /** e.g. https://abc.execute-api.ap-southeast-2.amazonaws.com/dev */
   baseUrl: string;
   /** Returns the current Cognito ID token, or null when signed out. */
   getIdToken: () => Promise<string | null>;

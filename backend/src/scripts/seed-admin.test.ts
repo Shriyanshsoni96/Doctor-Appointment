@@ -8,19 +8,19 @@ const validArgs = [
   '--name',
   'Platform Admin',
   '--user-pool-id',
-  'ap-south-1_AbC123',
+  'ap-southeast-2_AbC123',
   '--table',
-  'medicare-dev',
+  'careloop-dev',
 ];
 
 describe('seed-admin', () => {
-  it('parses and validates arguments (region defaults to ap-south-1)', () => {
+  it('parses and validates arguments (region defaults to ap-southeast-2)', () => {
     expect(parseSeedAdminArgs(validArgs)).toEqual({
       email: 'admin@example.com',
       name: 'Platform Admin',
-      'user-pool-id': 'ap-south-1_AbC123',
-      table: 'medicare-dev',
-      region: 'ap-south-1',
+      'user-pool-id': 'ap-southeast-2_AbC123',
+      table: 'careloop-dev',
+      region: 'ap-southeast-2',
     });
   });
 
@@ -45,7 +45,7 @@ describe('seed-admin', () => {
     expect(await seedAdmin(args, service)).toMatch(/created \(u1\).*temporary password/);
     expect(await seedAdmin(args, service)).toMatch(/already existed \(u1\)/);
     expect(seed).toHaveBeenCalledWith({
-      userPoolId: 'ap-south-1_AbC123',
+      userPoolId: 'ap-southeast-2_AbC123',
       email: 'admin@example.com',
       name: 'Platform Admin',
     });

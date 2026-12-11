@@ -1,11 +1,11 @@
-# MEDICARE — Product Requirements Document (PRD)
+# CareLoop — Product Requirements Document (PRD)
 
 > Status: **APPROVED IN PRINCIPLE — revision 2**. Nothing here is implemented yet.
 > Last updated: 2026-12-06 (rev 2: approved decisions D1–D15 applied; lifecycle and refund policy updated)
 
 ## 1. Summary
 
-MEDICARE is a doctor appointment and medical report management SaaS. Patients find doctors, book and pay for appointments, upload medical reports (PDF), and receive prescriptions. Doctors manage availability, accept/reject requests, view reports patients have shared with them, and write prescriptions. Admins manage users, monitor operations and view analytics and audit logs.
+CareLoop is a doctor appointment and medical report management SaaS. Patients find doctors, book and pay for appointments, upload medical reports (PDF, JPG or PNG), and receive prescriptions. Doctors manage availability, accept/reject requests, view reports patients have shared with them, and write prescriptions. Admins manage users, monitor operations and view analytics and audit logs.
 
 Two clients — a **Next.js web app** and a **React Native (Expo) mobile app** — use **one AWS backend** (Cognito, API Gateway, Lambda, DynamoDB, S3).
 
@@ -55,7 +55,7 @@ A user has exactly **one** role. Roles are Cognito groups and are enforced in th
 | PAT-4 | Pay for the booking via Razorpay (test mode) | Success → appointment REQUESTED; failure → can retry while hold is valid; hold expiry releases slot |
 | PAT-5 | Cancel an appointment | Refund amount shown before confirming (server-computed). Policy D9 (confirmed appointments): ≥ 24 h before start 100 %, < 24 h 50 %, after start 0 %. Not yet accepted by the doctor (REQUESTED): 100 % (B3). Not yet paid: nothing to refund. Future slot released. Offline cancels are refunded by the time they reach the server |
 | PAT-6 | View appointment list (upcoming/past, filter by status) and details | Real-time status changes visible without refresh |
-| PAT-7 | Upload medical report (PDF ≤ 5 MB) | Non-PDF or >5 MB rejected server-side; file stored in private S3 |
+| PAT-7 | Upload medical report (PDF, JPG or PNG, ≤ 5 MB) | Other types, files whose content does not match their type, or > 5 MB rejected server-side; file stored in private S3 |
 | PAT-8 | Share/unshare a report with a specific appointment's doctor | Doctor loses access immediately on unshare |
 | PAT-9 | View/download own reports | Download via short-lived (5 min) signed URL |
 | PAT-10 | View prescriptions | Listed newest first; viewable offline on mobile |
@@ -81,7 +81,7 @@ A user has exactly **one** role. Roles are Cognito groups and are enforced in th
 | ADM-2 | List/search/filter doctors and patients; view details | Paginated |
 | ADM-3 | Edit user profile fields; disable/enable users | Action written to audit log |
 | ADM-4 | View all appointments and payments; trigger manual refund; cancel appointments (100 % refund) | Refund recorded and audited |
-| ADM-4b | View a patient's report **metadata** (size, status, dates, share count) | Never the PDF, its title or file name (D8) |
+| ADM-4b | View a patient's report **metadata** (size, status, dates, share count) | Never the file, its title or file name (D8) |
 | ADM-5 | Dashboard with charts: bookings/day, revenue/day, status breakdown, top specialties, new patients | Date range filter |
 | ADM-6 | View audit logs filtered by date, actor, entity | Paginated, read-only |
 | ADM-7 | Monitor system health | CloudWatch dashboard + alarms (link from admin UI) |
@@ -142,7 +142,7 @@ Main path: **PENDING_PAYMENT → REQUESTED → CONFIRMED → COMPLETED**
 | Availability | Serverless managed services; no single server to maintain |
 | Observability | Structured JSON logs with requestId, CloudWatch metrics, alarms on 5xx/throttles/Lambda errors, X-Ray tracing |
 | Data | Timestamps stored UTC ISO-8601; displayed in Asia/Kolkata; money stored as integer paise |
-| Privacy | Reports never public; admin sees report metadata only, never PDF content (D8); doctor search never exposes private account data |
+| Privacy | Reports never public; admin sees report metadata only, never file content (D8); doctor search never exposes private account data |
 | Testing | Unit tests for every service function; integration tests for critical flows (booking race, payment verify, report access) |
 | Accessibility | WCAG 2.1 AA target on web (labels, contrast, keyboard) |
 

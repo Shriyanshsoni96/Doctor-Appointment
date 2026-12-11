@@ -21,18 +21,19 @@ import { HOME_FOR_ROLE, roleFromGroups } from './auth/roles';
 import { codeSchema, newPasswordSchema, passwordSchema, signUpFormSchema } from './auth/schemas';
 import { readPublicConfig } from './config';
 import { buildCsp } from './csp';
+import { regionFromUserPoolId } from './region';
 
 const config = {
   apiUrl: 'https://api.test/dev',
-  region: 'ap-south-1',
-  userPoolId: 'ap-south-1_AbC123',
+  region: 'ap-southeast-2',
+  userPoolId: 'ap-southeast-2_AbC123',
   userPoolClientId: 'client123',
 };
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('readPublicConfig', () => {
-  it('reads and validates NEXT_PUBLIC_* values (region defaults to ap-south-1)', () => {
+  it('reads and validates NEXT_PUBLIC_* values (region comes from the pool id)', () => {
     expect(
       readPublicConfig({
         NEXT_PUBLIC_API_URL: config.apiUrl,
@@ -53,13 +54,27 @@ describe('readPublicConfig', () => {
     ).toBeNull();
   });
 
+  it('takes the region from the user pool id, so it cannot contradict the pool', () => {
+    expect(
+      readPublicConfig({
+        NEXT_PUBLIC_API_URL: config.apiUrl,
+        NEXT_PUBLIC_AWS_REGION: 'ap-south-1',
+        NEXT_PUBLIC_USER_POOL_ID: config.userPoolId,
+        NEXT_PUBLIC_USER_POOL_CLIENT_ID: config.userPoolClientId,
+      })?.region,
+    ).toBe('ap-southeast-2');
+    expect(regionFromUserPoolId('us-gov-west-1_AbC123')).toBe('us-gov-west-1');
+    expect(regionFromUserPoolId('evil.example; script-src *_x')).toBeUndefined();
+    expect(regionFromUserPoolId(undefined)).toBeUndefined();
+  });
+
   it('reads process.env by default', () => {
     expect(readPublicConfig()).toBeNull();
   });
 });
 
 describe('roles', () => {
-  it('requires exactly one MEDICARE role group (same rule as the backend)', () => {
+  it('requires exactly one CareLoop role group (same rule as the backend)', () => {
     expect(roleFromGroups(['PATIENT'])).toBe('PATIENT');
     expect(roleFromGroups(['DOCTOR', 'some-other-group'])).toBe('DOCTOR');
     expect(roleFromGroups(['PATIENT', 'ADMIN'])).toBeNull();
@@ -136,13 +151,13 @@ describe('form schemas (UI hints; Cognito is authoritative)', () => {
 describe('buildCsp', () => {
   it('limits connections to the API, WebSocket and Cognito origins', () => {
     const csp = buildCsp({
-      apiUrl: 'https://abc.execute-api.ap-south-1.amazonaws.com/dev',
-      wsUrl: 'wss://ws.execute-api.ap-south-1.amazonaws.com/dev',
-      region: 'ap-south-1',
+      apiUrl: 'https://abc.execute-api.ap-southeast-2.amazonaws.com/dev',
+      wsUrl: 'wss://ws.execute-api.ap-southeast-2.amazonaws.com/dev',
+      region: 'ap-southeast-2',
       dev: false,
     });
     expect(csp).toContain(
-      "connect-src 'self' https://abc.execute-api.ap-south-1.amazonaws.com wss://ws.execute-api.ap-south-1.amazonaws.com https://cognito-idp.ap-south-1.amazonaws.com",
+      "connect-src 'self' https://abc.execute-api.ap-southeast-2.amazonaws.com wss://ws.execute-api.ap-southeast-2.amazonaws.com https://cognito-idp.ap-southeast-2.amazonaws.com",
     );
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
@@ -151,13 +166,13 @@ describe('buildCsp', () => {
   });
 
   it('allows eval and hot-reload websockets only in development', () => {
-    const csp = buildCsp({ region: 'ap-south-1', dev: true });
+    const csp = buildCsp({ region: 'ap-southeast-2', dev: true });
     expect(csp).toContain("'unsafe-eval'");
     expect(csp).toContain(' ws:');
   });
 
   it('ignores invalid URLs', () => {
-    expect(buildCsp({ apiUrl: 'nope', region: 'ap-south-1', dev: false })).toContain(
+    expect(buildCsp({ apiUrl: 'nope', region: 'ap-southeast-2', dev: false })).toContain(
       "connect-src 'self' https://cognito-idp",
     );
   });
@@ -288,6 +303,19 @@ describe('Amplify auth client', () => {
       email: undefined,
       role: null,
     });
+  });
+
+  it('refreshSession forces new tokens and reports a failed refresh', async () => {
+    amplify.fetchAuthSession.mockResolvedValue({
+      tokens: { idToken: { payload: { sub: 'u1', 'cognito:groups': ['PATIENT'] } } },
+    });
+    expect(await amplifyAuthClient.refreshSession()).toMatchObject({ role: 'PATIENT' });
+    expect(amplify.fetchAuthSession).toHaveBeenLastCalledWith({ forceRefresh: true });
+    await amplifyAuthClient.getSession();
+    expect(amplify.fetchAuthSession).toHaveBeenLastCalledWith({ forceRefresh: false });
+
+    amplify.fetchAuthSession.mockRejectedValue(new Error('offline'));
+    await expect(amplifyAuthClient.refreshSession()).rejects.toThrow('offline');
   });
 
   it('returns no session or token when signed out', async () => {

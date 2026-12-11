@@ -6,9 +6,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
+import { CompleteSignUp } from '@/components/auth/CompleteSignUp';
+import { DemoLogins } from '@/components/demo/DemoLogins';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
+import { DEMO_MODE } from '@/demo/accounts';
 import type { SignInStep } from '@/lib/auth/auth-client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { authErrorMessage } from '@/lib/auth/errors';
@@ -47,7 +50,8 @@ export function SignInForm() {
       const step = await run();
       if (step === 'DONE') {
         const session = await auth.refresh();
-        if (!session?.role) setError('Your account has no role yet. Please contact support.');
+        // Signed in without a role is handled below by CompleteSignUp.
+        if (!session) setError(authErrorMessage(null));
         return;
       }
       setStage(
@@ -65,12 +69,21 @@ export function SignInForm() {
     }
   }
 
+  if (auth.status === 'signedIn' && auth.session.role === null) return <CompleteSignUp />;
+
   return (
     <div className="flex flex-col gap-5">
       {error ? <Alert>{error}</Alert> : null}
 
       {stage === 'start' ? (
         <>
+          {DEMO_MODE ? (
+            <DemoLogins
+              onSelect={(email, password) =>
+                void handleStep(() => auth.client.signInWithPassword(email, password))
+              }
+            />
+          ) : null}
           <div role="group" aria-label="Sign-in method" className="grid grid-cols-2 gap-2">
             <Button
               variant={method === 'password' ? 'primary' : 'secondary'}
@@ -98,15 +111,19 @@ export function SignInForm() {
               onSubmit={(v) => handleStep(() => auth.client.signInWithEmailCode(v.email))}
             />
           )}
-          <div className="flex justify-between text-sm">
+          <Link
+            href="/forgot-password"
+            className="self-start text-sm text-teal-700 hover:underline dark:text-teal-400"
+          >
+            Forgot password?
+          </Link>
+          <div className="flex flex-col gap-3 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">New patient?</p>
             <Link
-              href="/forgot-password"
-              className="text-teal-700 hover:underline dark:text-teal-400"
+              href="/sign-up"
+              className="rounded-md border border-teal-700 px-4 py-2 text-center font-medium text-teal-700 hover:bg-teal-50 dark:border-teal-400 dark:text-teal-400 dark:hover:bg-teal-950"
             >
-              Forgot password?
-            </Link>
-            <Link href="/sign-up" className="text-teal-700 hover:underline dark:text-teal-400">
-              Create an account
+              Create a patient account
             </Link>
           </div>
         </>
