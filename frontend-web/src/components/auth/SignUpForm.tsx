@@ -6,9 +6,11 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { emailSchema } from '@careloop/shared';
+import { DemoCodeHint } from '@/components/demo/DemoLogins';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
+import { DEMO_MODE } from '@/demo/accounts';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { authErrorMessage, confirmErrorMessage, isSetupInterrupted } from '@/lib/auth/errors';
 import {
@@ -157,7 +159,7 @@ function ConfirmStep({ email, onDone }: { email: string; onDone: (interrupted: b
   const { client } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(
-    email ? `We emailed a 6-digit code to ${email}.` : null,
+    email && !DEMO_MODE ? `We emailed a 6-digit code to ${email}.` : null,
   );
   const form = useForm({
     resolver: zodResolver(confirmSchema),
@@ -192,6 +194,7 @@ function ConfirmStep({ email, onDone }: { email: string; onDone: (interrupted: b
     <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
       {error ? <Alert>{error}</Alert> : null}
       {info ? <Alert tone="info">{info}</Alert> : null}
+      <DemoCodeHint />
       <Field
         label="Email"
         type="email"

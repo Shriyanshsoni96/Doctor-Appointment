@@ -7,11 +7,45 @@ const shot = (page: Page, name: string) =>
 
 async function signIn(page: Page, role: 'Patient' | 'Doctor' | 'Admin') {
   await page.goto('/sign-in');
-  await page.getByRole('button', { name: `${role} demo` }).click();
+  if (role === 'Patient') {
+    await page.getByRole('button', { name: 'Patient demo' }).click();
+  } else {
+    await page.getByLabel('Email').fill(`${role.toLowerCase()}@careloop.demo`);
+    await page.getByLabel('Password', { exact: true }).fill('CareLoop@123');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+  }
   await expect(page).toHaveURL(new RegExp(`/${role.toLowerCase()}$`));
 }
 const nav = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+
+test('a visitor can register only as a patient', async ({ page }) => {
+  // Next.js keeps the previous page hidden in the document, so look at visible fields only.
+  const field = (label: string, options?: { exact: boolean }) =>
+    page.getByLabel(label, options).filter({ visible: true });
+  await page.goto('/sign-in');
+  await shot(page, '02-sign-in');
+  await expect(page.getByRole('button', { name: 'Patient demo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Doctor|Admin/ })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Create a patient account' }).click();
+  await field('Full name').fill('Neha Iyer');
+  await field('Email').fill('neha@careloop.demo');
+  await field('Password', { exact: true }).fill('Neha@12345');
+  await field('Confirm password').fill('Neha@12345');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(
+    page.getByText('No email is sent in demo mode.').filter({ visible: true }),
+  ).toBeVisible();
+  await shot(page, '22-register-code');
+  await field('Confirmation code').fill('123456');
+  await page.getByRole('button', { name: 'Confirm email' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click();
+  await field('Email').fill('neha@careloop.demo');
+  await field('Password', { exact: true }).fill('Neha@12345');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/patient$/);
+  await expect(page.getByRole('heading', { name: 'Hello, Neha' })).toBeVisible();
+});
 
 test('a booking goes from patient to doctor and back', async ({ page, context }) => {
   const problems: string[] = [];

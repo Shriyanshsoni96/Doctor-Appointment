@@ -32,7 +32,7 @@ npm run test:e2e:demo -w @careloop/web                             # Playwright 
 | Doctor  | `doctor@careloop.demo`  | `CareLoop@123` |
 | Admin   | `admin@careloop.demo`   | `CareLoop@123` |
 
-Any "emailed" code is `123456`.
+Any "emailed" code is `123456`. The sign-in page shows only the patient login; type the other two.
 
 - `src/demo` is an in-browser stand-in for the API in `docs/API_SPEC.md`. The screens use the normal `ApiClient`, so
   they need no change when the real endpoints exist.
