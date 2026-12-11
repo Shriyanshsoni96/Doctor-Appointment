@@ -4,7 +4,7 @@
 version = 0.1
 
 [default.global.parameters]
-region = "ap-south-1"
+region = "ap-southeast-2"
 
 [default.build.parameters]
 cached = false
@@ -14,22 +14,24 @@ parallel = true
 lint = true
 
 [dev.deploy.parameters]
-stack_name = "medicare-dev"
-region = "ap-south-1"
-profile = "medicare-dev"
+stack_name = "careloop-dev"
+region = "ap-southeast-2"
+profile = "careloop-dev"
 resolve_s3 = true
-s3_prefix = "medicare-dev"
+s3_prefix = "careloop-dev"
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
 fail_on_empty_changeset = false
-parameter_overrides = "Stage=dev AllowedOrigins=http://localhost:3000 SesFromEmail=CHANGE_ME@example.com AlarmEmail=\"\""
+# ExistingTableName: the manually created, empty "care-loop" table (docs/DEPLOYMENT.md §2). Remove it to
+# let the stack create careloop-dev instead. Keep it on EVERY deploy, or the app switches tables.
+parameter_overrides = "Stage=dev AllowedOrigins=http://localhost:3000 SesFromEmail=CHANGE_ME@example.com AlarmEmail=\"\" ExistingTableName=care-loop"
 
 [demo.deploy.parameters]
-stack_name = "medicare-demo"
-region = "ap-south-1"
-profile = "medicare-dev"
+stack_name = "careloop-demo"
+region = "ap-southeast-2"
+profile = "careloop-dev"
 resolve_s3 = true
-s3_prefix = "medicare-demo"
+s3_prefix = "careloop-demo"
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
 fail_on_empty_changeset = false

@@ -1,4 +1,4 @@
-# MEDICARE — DynamoDB Single-Table Design
+# CareLoop — DynamoDB Single-Table Design
 
 > Status: **APPROVED IN PRINCIPLE — revision 2** (2026-12-06). Revision 2 applies the eight database corrections from the architecture review (see §13 change log).
 
@@ -12,7 +12,7 @@ DynamoDB can only query efficiently by key, so we start from the list of **acces
 
 | Setting | Value |
 |---|---|
-| Table name | `medicare-{stage}` (e.g. `medicare-dev`) |
+| Table name | `careloop-{stage}`, or the table named by the `ExistingTableName` parameter (`dev` reuses `care-loop`, DEPLOYMENT.md §2) |
 | Primary key | `PK` (String, partition), `SK` (String, sort) |
 | GSI1 | `GSI1PK` / `GSI1SK` — patient-centric and lookup views |
 | GSI2 | `GSI2PK` / `GSI2SK` — doctor-centric views |

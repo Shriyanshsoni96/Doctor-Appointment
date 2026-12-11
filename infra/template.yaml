@@ -1,11 +1,11 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  MEDICARE — Phase 1: Cognito (Essentials, email OTP via SES), DynamoDB single table,
+  CareLoop — Phase 1: Cognito (Essentials, email OTP via SES), DynamoDB single table,
   private S3 reports bucket, REST API with Cognito authorizer, users + PostConfirmation
-  Lambdas, alarms. Region ap-south-1. Deploy only with explicit approval.
+  Lambdas, alarms. Region ap-southeast-2. Deploy only with explicit approval.
 
-# Build first:  npm run build -w @medicare/backend   (bundles to backend/dist/functions/*)
+# Build first:  npm run build -w @careloop/backend   (bundles to backend/dist/functions/*)
 # Then:         sam validate --lint && sam build && sam deploy --config-env dev
 
 Parameters:
@@ -18,8 +18,16 @@ Parameters:
     Default: 0.1.0
   AllowedOrigins:
     Type: String
-    Description: Comma-separated web origins allowed by CORS (no trailing slash).
+    Description: Comma-separated web origins allowed by CORS (API and reports bucket). No spaces, trailing slashes or wildcards.
+    AllowedPattern: '^https?://[^\s,*/]+(,https?://[^\s,*/]+)*$'
     Default: http://localhost:3000
+  ExistingTableName:
+    Type: String
+    Description: >
+      Reuse this DynamoDB table (same account and region) instead of creating careloop-{Stage}.
+      It must have the keys and GSI1-4 of docs/DATABASE.md §2. The stack never changes or deletes it. Empty = create.
+    AllowedPattern: '^$|^[a-zA-Z0-9_.-]{3,255}$'
+    Default: ''
   SesFromEmail:
     Type: String
     Description: Sender address for Cognito emails. Must be a verified SES identity in this region.
@@ -34,6 +42,7 @@ Parameters:
     Default: ''
 
 Conditions:
+  CreateTable: !Equals [!Ref ExistingTableName, '']
   IsDemo: !Equals [!Ref Stage, demo]
   UseEmailAsIdentity: !Equals [!Ref SesIdentity, '']
   HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
@@ -48,19 +57,21 @@ Globals:
     Environment:
       Variables:
         STAGE: !Ref Stage
-        TABLE_NAME: !Ref Table
-        POWERTOOLS_SERVICE_NAME: medicare
+        TABLE_NAME: !If [CreateTable, !Ref Table, !Ref ExistingTableName]
+        POWERTOOLS_SERVICE_NAME: careloop
         POWERTOOLS_LOG_LEVEL: INFO
         NODE_OPTIONS: --enable-source-maps
 
 Resources:
   # ───────────────────────────── Data ─────────────────────────────
+  # Skipped when ExistingTableName is set.
   Table:
     Type: AWS::DynamoDB::Table
+    Condition: CreateTable
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      TableName: !Sub medicare-${Stage}
+      TableName: !Sub careloop-${Stage}
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - { AttributeName: PK, AttributeType: S }
@@ -107,7 +118,7 @@ Resources:
       DeletionProtectionEnabled: !If [IsDemo, true, false]
       # Encryption: AWS-owned key (default, decision D7).
       Tags:
-        - { Key: project, Value: medicare }
+        - { Key: project, Value: careloop }
         - { Key: stage, Value: !Ref Stage }
 
   # Private medical reports (used from Phase 5). No public access of any kind.
@@ -116,7 +127,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BucketName: !Sub medicare-${Stage}-reports-${AWS::AccountId}
+      BucketName: !Sub careloop-${Stage}-reports-${AWS::AccountId}
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -128,13 +139,25 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
             BucketKeyEnabled: true
+      VersioningConfiguration: { Status: Enabled }
       LifecycleConfiguration:
         Rules:
           - Id: abort-incomplete-uploads
             Status: Enabled
             AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+          - Id: expire-noncurrent-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+      # Browsers upload and download directly with presigned URLs (ARCHITECTURE §8).
+      # CORS grants no access by itself: every request still needs a valid signature.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: !Split [',', !Ref AllowedOrigins]
+            AllowedMethods: [PUT, GET]
+            AllowedHeaders: [Content-Type]
+            MaxAge: 600
       Tags:
-        - { Key: project, Value: medicare }
+        - { Key: project, Value: careloop }
         - { Key: stage, Value: !Ref Stage }
 
   ReportsBucketPolicy:
@@ -160,7 +183,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      UserPoolName: !Sub medicare-${Stage}
+      UserPoolName: !Sub careloop-${Stage}
       # Essentials is required for passwordless email OTP (ARCHITECTURE §4).
       UserPoolTier: ESSENTIALS
       UsernameAttributes: [email]
@@ -190,7 +213,7 @@ Resources:
       # Email OTP requires sending through SES (EmailSendingAccount DEVELOPER).
       EmailConfiguration:
         EmailSendingAccount: DEVELOPER
-        From: !Sub 'MEDICARE <${SesFromEmail}>'
+        From: !Sub 'CareLoop <${SesFromEmail}>'
         SourceArn: !Sub
           - arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${Identity}
           - Identity: !If [UseEmailAsIdentity, !Ref SesFromEmail, !Ref SesIdentity]
@@ -199,25 +222,25 @@ Resources:
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: false
         InviteMessageTemplate:
-          EmailSubject: Your MEDICARE account
-          EmailMessage: 'Welcome to MEDICARE. Sign in with {username} and the temporary password {####}. You will be asked to choose a new password.'
+          EmailSubject: Your CareLoop account
+          EmailMessage: 'Welcome to CareLoop. Sign in with {username} and the temporary password {####}. You will be asked to choose a new password.'
       VerificationMessageTemplate:
         DefaultEmailOption: CONFIRM_WITH_CODE
-        EmailSubject: Your MEDICARE verification code
-        EmailMessage: 'Your MEDICARE verification code is {####}.'
+        EmailSubject: Your CareLoop verification code
+        EmailMessage: 'Your CareLoop verification code is {####}.'
       MfaConfiguration: 'OFF'
       DeletionProtection: !If [IsDemo, ACTIVE, INACTIVE]
       LambdaConfig:
         PostConfirmation: !GetAtt PostConfirmationFunction.Arn
       UserPoolTags:
-        project: medicare
+        project: careloop
         stage: !Ref Stage
 
   # Public client (web + mobile): no secret; choice-based USER_AUTH (password or email OTP) + SRP.
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
     Properties:
-      ClientName: !Sub medicare-${Stage}-app
+      ClientName: !Sub careloop-${Stage}-app
       UserPoolId: !Ref UserPool
       GenerateSecret: false
       ExplicitAuthFlows: [ALLOW_USER_AUTH, ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
@@ -266,7 +289,7 @@ Resources:
   PostConfirmationFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub medicare-${Stage}-post-confirmation
+      FunctionName: !Sub careloop-${Stage}-post-confirmation
       CodeUri: ../backend/dist/functions/post-confirmation
       Description: Cognito PostConfirmation — create PATIENT account + group (idempotent)
       # Cognito stops waiting after 5 seconds; do not keep working after that.
@@ -277,11 +300,17 @@ Resources:
             - Sid: AccountReadWrite
               Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
-              Resource: !GetAtt Table.Arn
+              Resource: !If
+                - CreateTable
+                - !GetAtt Table.Arn
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ExistingTableName}
             - Sid: AuditAppendOnly
               Effect: Deny
               Action: [dynamodb:UpdateItem, dynamodb:DeleteItem]
-              Resource: !GetAtt Table.Arn
+              Resource: !If
+                - CreateTable
+                - !GetAtt Table.Arn
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ExistingTableName}
               Condition:
                 ForAnyValue:StringLike: { 'dynamodb:LeadingKeys': ['AUDIT#*'] }
             # The pool ARN cannot be referenced here: the pool already references this
@@ -295,7 +324,7 @@ Resources:
   PostConfirmationLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-post-confirmation
+      LogGroupName: !Sub /aws/lambda/careloop-${Stage}-post-confirmation
       RetentionInDays: 30
 
   PostConfirmationInvokePermission:
@@ -309,7 +338,7 @@ Resources:
   HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub medicare-${Stage}-health
+      FunctionName: !Sub careloop-${Stage}-health
       CodeUri: ../backend/dist/functions/health
       Description: GET /health (public)
       MemorySize: 128
@@ -328,13 +357,13 @@ Resources:
   HealthLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-health
+      LogGroupName: !Sub /aws/lambda/careloop-${Stage}-health
       RetentionInDays: 30
 
   UsersFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub medicare-${Stage}-users
+      FunctionName: !Sub careloop-${Stage}-users
       CodeUri: ../backend/dist/functions/users
       Description: GET/PATCH /me
       LoggingConfig: { LogGroup: !Ref UsersLogGroup }
@@ -355,11 +384,17 @@ Resources:
                   dynamodb:UpdateItem,
                   dynamodb:ConditionCheckItem,
                 ]
-              Resource: !GetAtt Table.Arn
+              Resource: !If
+                - CreateTable
+                - !GetAtt Table.Arn
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ExistingTableName}
             - Sid: AuditAppendOnly
               Effect: Deny
               Action: [dynamodb:UpdateItem, dynamodb:DeleteItem]
-              Resource: !GetAtt Table.Arn
+              Resource: !If
+                - CreateTable
+                - !GetAtt Table.Arn
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ExistingTableName}
               Condition:
                 ForAnyValue:StringLike: { 'dynamodb:LeadingKeys': ['AUDIT#*'] }
       Events:
@@ -378,14 +413,14 @@ Resources:
   UsersLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-users
+      LogGroupName: !Sub /aws/lambda/careloop-${Stage}-users
       RetentionInDays: 30
 
   # Own function (not part of `users`) so that PATCH /me code never holds Cognito admin rights.
   CompleteSignUpFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub medicare-${Stage}-complete-sign-up
+      FunctionName: !Sub careloop-${Stage}-complete-sign-up
       CodeUri: ../backend/dist/functions/complete-sign-up
       Description: POST /me/complete-sign-up — finish an interrupted self sign-up (idempotent)
       LoggingConfig: { LogGroup: !Ref CompleteSignUpLogGroup }
@@ -400,11 +435,17 @@ Resources:
             - Sid: AccountReadWrite
               Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
-              Resource: !GetAtt Table.Arn
+              Resource: !If
+                - CreateTable
+                - !GetAtt Table.Arn
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ExistingTableName}
             - Sid: AuditAppendOnly
               Effect: Deny
               Action: [dynamodb:UpdateItem, dynamodb:DeleteItem]
-              Resource: !GetAtt Table.Arn
+              Resource: !If
+                - CreateTable
+                - !GetAtt Table.Arn
+                - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ExistingTableName}
               Condition:
                 ForAnyValue:StringLike: { 'dynamodb:LeadingKeys': ['AUDIT#*'] }
             # No AdminUpdateUserAttributes: this function reads custom:origin but cannot set it.
@@ -434,14 +475,14 @@ Resources:
   CompleteSignUpLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/medicare-${Stage}-complete-sign-up
+      LogGroupName: !Sub /aws/lambda/careloop-${Stage}-complete-sign-up
       RetentionInDays: 30
 
   # ───────────────────────────── API ─────────────────────────────
   Api:
     Type: AWS::Serverless::Api
     Properties:
-      Name: !Sub medicare-${Stage}
+      Name: !Sub careloop-${Stage}
       StageName: !Ref Stage
       EndpointConfiguration: { Type: REGIONAL }
       # Verifies the ID token (signature, iss, aud = app client, exp) before any Lambda runs.
@@ -523,14 +564,14 @@ Resources:
           ResponseTemplates:
             application/json: '{"error":{"code":"INTERNAL_ERROR","message":"An unexpected error occurred","requestId":"$context.requestId"}}'
       Tags:
-        project: medicare
+        project: careloop
         stage: !Ref Stage
 
   # ───────────────────────────── Alarms ─────────────────────────────
   AlarmTopic:
     Type: AWS::SNS::Topic
     Properties:
-      TopicName: !Sub medicare-${Stage}-alarms
+      TopicName: !Sub careloop-${Stage}-alarms
 
   AlarmEmailSubscription:
     Type: AWS::SNS::Subscription
@@ -543,7 +584,7 @@ Resources:
   Api5xxRateAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub medicare-${Stage}-api-5xx-rate
+      AlarmName: !Sub careloop-${Stage}-api-5xx-rate
       AlarmDescription: API 5xx responses above 1 % of requests (5 min)
       ComparisonOperator: GreaterThanThreshold
       Threshold: 1
@@ -561,7 +602,7 @@ Resources:
               Namespace: AWS/ApiGateway
               MetricName: 5XXError
               Dimensions:
-                - { Name: ApiName, Value: !Sub 'medicare-${Stage}' }
+                - { Name: ApiName, Value: !Sub 'careloop-${Stage}' }
             Period: 300
             Stat: Sum
         - Id: requests
@@ -571,14 +612,14 @@ Resources:
               Namespace: AWS/ApiGateway
               MetricName: Count
               Dimensions:
-                - { Name: ApiName, Value: !Sub 'medicare-${Stage}' }
+                - { Name: ApiName, Value: !Sub 'careloop-${Stage}' }
             Period: 300
             Stat: Sum
 
   UsersErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub medicare-${Stage}-users-errors
+      AlarmName: !Sub careloop-${Stage}-users-errors
       Namespace: AWS/Lambda
       MetricName: Errors
       Dimensions: [{ Name: FunctionName, Value: !Ref UsersFunction }]
@@ -593,7 +634,7 @@ Resources:
   PostConfirmationErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub medicare-${Stage}-post-confirmation-errors
+      AlarmName: !Sub careloop-${Stage}-post-confirmation-errors
       AlarmDescription: Sign-up confirmations failing — users may lack an account or group
       Namespace: AWS/Lambda
       MetricName: Errors
@@ -606,10 +647,26 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
 
+  CompleteSignUpErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub careloop-${Stage}-complete-sign-up-errors
+      AlarmDescription: Sign-up recovery crashing — interrupted users cannot get a role
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref CompleteSignUpFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
   LambdaThrottlesAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub medicare-${Stage}-lambda-throttles
+      AlarmName: !Sub careloop-${Stage}-lambda-throttles
       Namespace: AWS/Lambda
       MetricName: Throttles
       Statistic: Sum
@@ -623,7 +680,7 @@ Resources:
   DynamoThrottlesAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub medicare-${Stage}-dynamodb-throttles
+      AlarmName: !Sub careloop-${Stage}-dynamodb-throttles
       AlarmDescription: Any throttled DynamoDB request on the table (5 min)
       ComparisonOperator: GreaterThanThreshold
       Threshold: 0
@@ -640,7 +697,9 @@ Resources:
             Metric:
               Namespace: AWS/DynamoDB
               MetricName: ReadThrottleEvents
-              Dimensions: [{ Name: TableName, Value: !Ref Table }]
+              Dimensions:
+                - Name: TableName
+                  Value: !If [CreateTable, !Ref Table, !Ref ExistingTableName]
             Period: 300
             Stat: Sum
         - Id: writes
@@ -649,7 +708,9 @@ Resources:
             Metric:
               Namespace: AWS/DynamoDB
               MetricName: WriteThrottleEvents
-              Dimensions: [{ Name: TableName, Value: !Ref Table }]
+              Dimensions:
+                - Name: TableName
+                  Value: !If [CreateTable, !Ref Table, !Ref ExistingTableName]
             Period: 300
             Stat: Sum
 
@@ -664,7 +725,7 @@ Outputs:
   UserPoolClientId:
     Value: !Ref UserPoolClient
   TableName:
-    Value: !Ref Table
+    Value: !If [CreateTable, !Ref Table, !Ref ExistingTableName]
   ReportsBucketName:
     Value: !Ref ReportsBucket
   AlarmTopicArn:
