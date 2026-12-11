@@ -1,19 +1,31 @@
-import { ROLES, type Role } from '@careloop/shared';
+import type { Role } from '@careloop/shared';
 
-const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  ADMIN: 'Manage doctors, patients, analytics and audit logs',
-  DOCTOR: 'Manage availability, appointments and prescriptions',
-  PATIENT: 'Book appointments, pay, upload reports and view prescriptions',
+const ROLE_TEXT: Record<Role, { title: string; text: string }> = {
+  PATIENT: {
+    title: 'Patients',
+    text: 'Find a doctor, book and pay, upload reports and read prescriptions.',
+  },
+  DOCTOR: {
+    title: 'Doctors',
+    text: 'Set your hours, answer requests, open shared reports and write prescriptions.',
+  },
+  ADMIN: {
+    title: 'Admins',
+    text: 'Manage users, follow payments and refunds, and check the audit log.',
+  },
 };
 
-/** Lists the platform roles. Imports from @careloop/shared to prove the shared package wiring. */
+/** What each role can do, on the landing page. */
 export function RoleList() {
   return (
-    <ul aria-label="Supported roles" className="grid gap-3 sm:grid-cols-3">
-      {ROLES.map((role) => (
-        <li key={role} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-          <p className="font-semibold">{role}</p>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">{ROLE_DESCRIPTIONS[role]}</p>
+    <ul aria-label="Supported roles" className="grid gap-4 sm:grid-cols-3">
+      {Object.values(ROLE_TEXT).map(({ title, text }) => (
+        <li
+          key={title}
+          className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <p className="font-semibold">{title}</p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{text}</p>
         </li>
       ))}
     </ul>

@@ -7,9 +7,11 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { CompleteSignUp } from '@/components/auth/CompleteSignUp';
+import { DemoLogins } from '@/components/demo/DemoLogins';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
+import { DEMO_MODE } from '@/demo/accounts';
 import type { SignInStep } from '@/lib/auth/auth-client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { authErrorMessage } from '@/lib/auth/errors';
@@ -75,6 +77,13 @@ export function SignInForm() {
 
       {stage === 'start' ? (
         <>
+          {DEMO_MODE ? (
+            <DemoLogins
+              onSelect={(email, password) =>
+                void handleStep(() => auth.client.signInWithPassword(email, password))
+              }
+            />
+          ) : null}
           <div role="group" aria-label="Sign-in method" className="grid grid-cols-2 gap-2">
             <Button
               variant={method === 'password' ? 'primary' : 'secondary'}

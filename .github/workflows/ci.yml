@@ -61,6 +61,7 @@ jobs:
         working-directory: frontend-web
         run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -w @careloop/web
+      - run: npm run test:e2e:demo -w @careloop/web
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7

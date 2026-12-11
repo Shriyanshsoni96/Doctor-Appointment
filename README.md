@@ -5,6 +5,9 @@ Healthcare SaaS with a **Next.js web app** and an **Expo mobile app** sharing on
 
 > **Status: Phase 1 steps 1–7 complete** (auth, account, infrastructure as code). Not deployed yet — the first deploy needs approval (`docs/DEPLOYMENT.md`).
 
+> The web app has all Patient, Doctor and Admin screens. Beyond auth and account, their endpoints are not built yet, so
+> they run in **demo mode** on sample data: see `frontend-web/README.md`.
+
 ## Repository layout
 
 ```

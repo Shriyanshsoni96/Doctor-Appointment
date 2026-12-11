@@ -8,6 +8,7 @@ const PORT = 3100;
  */
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: 'demo.spec.ts', // Needs a demo build: playwright.demo.config.ts.
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -25,6 +26,7 @@ export default defineConfig({
     // Placeholder public config: Amplify initialises, but tests never reach Cognito or the
     // API (requests to them are intercepted in the specs). No real endpoints, no secrets.
     env: {
+      NEXT_PUBLIC_DEMO_MODE: 'false', // Overrides a developer's .env.local.
       NEXT_PUBLIC_API_URL: 'https://api.e2e.invalid/dev',
       NEXT_PUBLIC_WS_URL: 'wss://ws.e2e.invalid/dev',
       NEXT_PUBLIC_AWS_REGION: 'ap-southeast-2',

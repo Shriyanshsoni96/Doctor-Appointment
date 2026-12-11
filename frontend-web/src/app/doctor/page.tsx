@@ -1,18 +1,8 @@
 import type { Metadata } from 'next';
-import { DashboardPlaceholder } from '@/components/layout/DashboardPlaceholder';
+import { DoctorOverview } from '@/components/doctor/DoctorOverview';
 
-export const metadata: Metadata = { title: 'Doctor dashboard · CareLoop' };
+export const metadata: Metadata = { title: 'Overview · CareLoop' };
 
-export default function DoctorHome() {
-  return (
-    <DashboardPlaceholder
-      title="Doctor dashboard"
-      upcoming={[
-        'Public profile, weekly schedule and slots (Phase 2)',
-        'Accept, reject and complete appointments (Phase 3)',
-        'View shared reports (Phase 5)',
-        'Write prescriptions (Phase 6)',
-      ]}
-    />
-  );
+export default function Page() {
+  return <DoctorOverview />;
 }

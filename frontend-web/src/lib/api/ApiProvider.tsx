@@ -7,8 +7,12 @@ import type { AuthClient } from '../auth/auth-client';
 /** The shared typed client (auth header, error parsing, paging) — one instance per app. */
 const ApiContext = createContext<ApiClient | null>(null);
 
-export function createApiClient(baseUrl: string, auth: AuthClient): ApiClient {
-  return new ApiClient({ baseUrl, getIdToken: () => auth.getIdToken() });
+export function createApiClient(
+  baseUrl: string,
+  auth: AuthClient,
+  fetchImpl?: typeof fetch,
+): ApiClient {
+  return new ApiClient({ baseUrl, getIdToken: () => auth.getIdToken(), fetchImpl });
 }
 
 export function ApiProvider({

@@ -102,6 +102,8 @@ Scope follows the approved 14-step Phase 0 instruction list:
 - **Added 2026-12-10:** `POST /me/complete-sign-up` finishes interrupted sign-ups (ARCHITECTURE §4). Phase 2 must create doctors through `createOrGetUser()`, which marks them `ADMIN_INVITE`.
 - **Carried into Phase 2:** when a DOCTOR changes their name via `PATCH /me`, the same transaction must update `DOCTOR#/PUBLIC` (DATABASE §3.1); `GET /me` adds `doctorProfile`.
 
+- **Web screens built ahead (2026-12-11):** the web UI of Phases 2–8 exists and follows `API_SPEC.md`, running on an in-browser demo API (`frontend-web/src/demo`, `NEXT_PUBLIC_DEMO_MODE=true`). The backend of those phases is still to do; Razorpay checkout and the WebSocket are not connected. Response types are in `packages/shared/src/contracts.ts`.
+
 ### Phase 2 — Doctors & availability
 - Admin creates doctor (ACCOUNT + PUBLIC); doctor edits public profile, schedule, generates/blocks slots; patient searches/filters/paginates doctors and views slots.
 - Tests: private fields never appear in doctor DTOs; slot generation (IST → UTC, overlaps, lead time); cursor tamper test.

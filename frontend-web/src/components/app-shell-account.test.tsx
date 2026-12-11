@@ -12,7 +12,6 @@ import {
 } from '@/test-utils/render';
 import { AccountForm, ME_QUERY_KEY } from './account/AccountForm';
 import { AppShell } from './layout/AppShell';
-import { DashboardPlaceholder } from './layout/DashboardPlaceholder';
 
 const patient = { userId: 'u1', email: 'riya@example.com', role: 'PATIENT' as const };
 
@@ -44,14 +43,13 @@ describe('AppShell / role guard (UI only; the API enforces roles)', () => {
     const auth = fakeAuthClient(patient);
     const { user, router } = renderWithProviders(
       <AppShell roles={['PATIENT']}>
-        <DashboardPlaceholder title="Patient dashboard" upcoming={['Book appointments']} />
+        <h1>Patient dashboard</h1>
       </AppShell>,
       { auth },
     );
     expect(await screen.findByRole('heading', { name: 'Patient dashboard' })).toBeInTheDocument();
     expect(screen.getByText('Patient')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'CareLoop' })).toHaveAttribute('href', '/patient');
-    expect(screen.getByText('Book appointments')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(auth.signOut).toHaveBeenCalled();
