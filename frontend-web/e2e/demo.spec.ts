@@ -7,13 +7,7 @@ const shot = (page: Page, name: string) =>
 
 async function signIn(page: Page, role: 'Patient' | 'Doctor' | 'Admin') {
   await page.goto('/sign-in');
-  if (role === 'Patient') {
-    await page.getByRole('button', { name: 'Patient demo' }).click();
-  } else {
-    await page.getByLabel('Email').fill(`${role.toLowerCase()}@careloop.demo`);
-    await page.getByLabel('Password', { exact: true }).fill('CareLoop@123');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-  }
+  await page.getByRole('button', { name: `${role} demo` }).click();
   await expect(page).toHaveURL(new RegExp(`/${role.toLowerCase()}$`));
 }
 const nav = (page: Page, name: string) =>
@@ -25,8 +19,6 @@ test('a visitor can register only as a patient', async ({ page }) => {
     page.getByLabel(label, options).filter({ visible: true });
   await page.goto('/sign-in');
   await shot(page, '02-sign-in');
-  await expect(page.getByRole('button', { name: 'Patient demo' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Doctor|Admin/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Create a patient account' }).click();
   await field('Full name').fill('Neha Iyer');
   await field('Email').fill('neha@careloop.demo');
@@ -189,4 +181,56 @@ test('an admin sees figures, adds a doctor, disables a user and refunds', async 
   await nav(page, 'Audit log');
   await expect(page.getByText('Payment refunded').first()).toBeVisible();
   await shot(page, '21-audit');
+});
+
+test('a doctor the admin registers can sign in and be booked', async ({ page, context }) => {
+  await signIn(page, 'Admin');
+  await nav(page, 'Users');
+  await page.getByRole('button', { name: 'Add a doctor' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Full name').fill('Dr. Sara Thomas');
+  await dialog.getByLabel('Email').fill('sara@careloop.demo');
+  await dialog.getByLabel('Qualifications').fill('MBBS, MD');
+  await dialog.getByLabel('Years of experience').fill('9');
+  await dialog.getByLabel('Fee (₹)').fill('700');
+  await dialog.getByRole('button', { name: 'Add doctor' }).click();
+  await expect(page.getByRole('link', { name: 'Dr. Sara Thomas' })).toBeVisible();
+
+  const doctor = await context.newPage();
+  await doctor.goto('/sign-in');
+  await doctor.getByLabel('Email').fill('sara@careloop.demo');
+  await doctor.getByLabel('Password', { exact: true }).fill('CareLoop@123');
+  await doctor.getByRole('button', { name: 'Sign in' }).click();
+  await expect(doctor.getByRole('heading', { name: 'Hello, Dr. Sara Thomas' })).toBeVisible();
+  await nav(doctor, 'Schedule');
+  for (const day of ['Monday', 'Wednesday']) {
+    await doctor.getByRole('button', { name: `Add hours on ${day}` }).click();
+  }
+  await doctor.getByRole('button', { name: 'Save weekly hours' }).click();
+  await expect(doctor.getByText(/Weekly hours saved/)).toBeVisible();
+  await doctor.getByRole('button', { name: 'Open slots' }).click();
+  await expect(doctor.getByText(/[1-9]\d* new slots opened/)).toBeVisible();
+
+  const patient = await context.newPage();
+  await signIn(patient, 'Patient');
+  await nav(patient, 'Find a doctor');
+  await patient.getByRole('link', { name: /Dr. Sara Thomas/ }).click();
+  await patient.getByRole('group', { name: 'Day' }).getByRole('button').last().click();
+  await patient.getByRole('group', { name: 'Time' }).getByRole('button').first().click();
+  await patient.getByLabel('What is the visit about?').fill('First visit');
+  await patient.getByRole('button', { name: 'Hold this time and pay' }).click();
+  await patient.getByRole('button', { name: 'Pay ₹700' }).click();
+  await patient.getByRole('dialog').getByRole('button', { name: 'Pay ₹700' }).click();
+  await expect(patient.getByText('Waiting for doctor').first()).toBeVisible();
+
+  await nav(doctor, 'Overview');
+  await expect(doctor.getByRole('link', { name: /First visit/ })).toBeVisible();
+  await shot(doctor, '23-new-doctor');
+
+  // The admin sees the new booking on the doctor's page.
+  await page.getByRole('link', { name: 'Dr. Sara Thomas' }).click();
+  await expect(page.getByText('Appointments', { exact: true }).last().locator('+ p')).toHaveText(
+    '1',
+  );
+  await shot(page, '24-admin-doctor');
 });
