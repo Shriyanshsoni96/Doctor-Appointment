@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field } from '@/components/ui/Field';
 import { SelectField } from '@/components/ui/Inputs';
+import { DEMO_MODE, DEMO_PASSWORD } from '@/demo/accounts';
 import { errorText, idempotencyKey, useAction } from '@/lib/api/hooks';
 import { optionalPhone } from '@/lib/auth/schemas';
 import { CITIES, SPECIALTIES } from '@/lib/catalog';
@@ -123,6 +124,12 @@ export function CreateDoctorDialog({ onClose }: { onClose: () => void }) {
           ))}
         </SelectField>
         <div className="flex flex-col gap-3 sm:col-span-2">
+          {DEMO_MODE ? (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              The doctor can sign in with this email and the password{' '}
+              <code className="font-mono">{DEMO_PASSWORD}</code>, then open slots under Schedule.
+            </p>
+          ) : null}
           {create.error ? <Alert>{errorText(create.error)}</Alert> : null}
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={onClose}>

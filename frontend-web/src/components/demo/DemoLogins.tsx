@@ -3,28 +3,29 @@
 import { Button } from '@/components/ui/Button';
 import { DEMO_CODE, DEMO_LOGINS, DEMO_MODE, DEMO_PASSWORD } from '@/demo/accounts';
 
-const patient = DEMO_LOGINS.find((login) => login.role === 'PATIENT');
-
-/**
- * The demo patient, shown on the sign-in page in demo mode. The doctor and admin logins still
- * work when typed, but are listed only in the README.
- */
+/** The fixed demo logins, shown on the sign-in page in demo mode. */
 export function DemoLogins({ onSelect }: { onSelect: (email: string, password: string) => void }) {
-  if (!patient) return null;
   return (
     <section
-      aria-label="Demo login"
+      aria-label="Demo logins"
       className="flex flex-col gap-3 rounded-lg bg-teal-50 p-4 text-sm dark:bg-teal-950"
     >
-      <p>Try CareLoop as a sample patient:</p>
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0">
-          <span className="block truncate">{patient.email}</span>
-          <code className="font-mono font-semibold">{DEMO_PASSWORD}</code>
-        </span>
-        <Button variant="secondary" onClick={() => onSelect(patient.email, DEMO_PASSWORD)}>
-          Patient demo
-        </Button>
+      <p>
+        Try CareLoop as a patient, a doctor or the admin. Password for all:{' '}
+        <code className="font-mono font-semibold">{DEMO_PASSWORD}</code>
+      </p>
+      <div className="grid grid-cols-3 gap-2">
+        {DEMO_LOGINS.map((login) => (
+          <Button
+            key={login.role}
+            variant="secondary"
+            aria-label={`${login.label} demo`}
+            title={login.email}
+            onClick={() => onSelect(login.email, DEMO_PASSWORD)}
+          >
+            {login.label}
+          </Button>
+        ))}
       </div>
       <DemoCodeHint />
     </section>
