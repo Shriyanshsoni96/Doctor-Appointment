@@ -15,7 +15,7 @@ import {
   todayInIndia,
   type Account,
   type UpdateMeRequest,
-} from '@medicare/shared';
+} from '@careloop/shared';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';

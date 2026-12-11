@@ -1,6 +1,6 @@
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Account } from '@medicare/shared';
+import type { Account } from '@careloop/shared';
 import { useApi } from '@/lib/api/ApiProvider';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import {
@@ -50,7 +50,7 @@ describe('AppShell / role guard (UI only; the API enforces roles)', () => {
     );
     expect(await screen.findByRole('heading', { name: 'Patient dashboard' })).toBeInTheDocument();
     expect(screen.getByText('Patient')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'MEDICARE' })).toHaveAttribute('href', '/patient');
+    expect(screen.getByRole('link', { name: 'CareLoop' })).toHaveAttribute('href', '/patient');
     expect(screen.getByText('Book appointments')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));

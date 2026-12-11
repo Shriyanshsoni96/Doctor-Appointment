@@ -1,4 +1,4 @@
-# MEDICARE — System Architecture
+# CareLoop — System Architecture
 
 > Status: **APPROVED IN PRINCIPLE — revision 2** (2026-12-06). Decisions D1–D15 are approved (see `DEVELOPMENT_PLAN.md §2`). This is the canonical architecture document.
 
@@ -8,7 +8,7 @@ The website and the phone app are just **screens**. Every important rule lives i
 
 Both apps work the same way:
 1. They sign the user in with **Amazon Cognito** and receive signed tokens (JWTs).
-2. They send the ID token with every request to **API Gateway** (`ap-south-1`, Mumbai).
+2. They send the ID token with every request to **API Gateway** (`ap-southeast-2`, Sydney).
 3. API Gateway checks the token's signature and expiry, then calls a **Lambda** function.
 4. The Lambda:
    - re-checks the user's account status, role and ownership,
@@ -23,7 +23,7 @@ Both apps work the same way:
  │ Patient/Doctor/  │      │  Patient / Doctor     │  Razorpay via WebView
  │ Admin            │      └──────────┬────────────┘
  └────────┬─────────┘                 │
-          │   @medicare/shared: types, zod schemas, typed API client (no business rules)
+          │   @careloop/shared: types, zod schemas, typed API client (no business rules)
           ├──── sign-up / sign-in (password or email OTP) ───────────┐
           │                                                         ▼
           │  HTTPS + ID token (REST)    WSS + ID token     ┌────────────────────┐
@@ -68,7 +68,7 @@ Both apps work the same way:
 │   │   ├── integrations/    # razorpay, ses, websocket push
 │   │   └── lib/             # ulid, clock, cursor signing, config
 │   └── tests/               # integration tests
-├── packages/shared/         # @medicare/shared — types, zod schemas, enums, error codes, API client
+├── packages/shared/         # @careloop/shared — types, zod schemas, enums, error codes, API client
 ├── frontend-web/            # Next.js App Router
 ├── frontend-mobile/         # Expo (expo-router)
 ├── infra/                   # AWS SAM template, samconfig, seed scripts
@@ -79,7 +79,7 @@ Both apps work the same way:
 ```
 
 ### What is shared vs. backend-only
-| `@medicare/shared` | Backend only |
+| `@careloop/shared` | Backend only |
 |---|---|
 | Request/response types, zod schemas (backend uses them for **authoritative** validation; clients use them for instant form feedback) | State machine, refund policy (D9), pricing |
 | Enums, error codes | Authorization rules |
@@ -111,7 +111,7 @@ API GW authorizer (JWT) → handler → middleware:
 |---|---|
 | Feature plan | **Essentials** is required for passwordless email OTP (choice-based `USER_AUTH` flow). Lite returns `FeatureUnavailableInTierException`. Essentials has a free tier of 10,000 MAU for direct sign-in users. |
 | Email sending | Email OTP **requires the user pool to send email through Amazon SES** (`EmailSendingAccount: DEVELOPER`), not the Cognito default sender. |
-| SES identity region | A pool in Mumbai can use an SES identity in Mumbai, N. Virginia, Oregon or Ireland. We use **ap-south-1** (same region, recommended by AWS). |
+| SES identity region | A pool in Sydney can use an SES identity in Sydney, N. Virginia, Oregon or Ireland. We use **ap-southeast-2** (same region, recommended by AWS). |
 | SES sandbox (D5) | In sandbox, SES (and therefore Cognito) can email **only verified addresses**. Every test user's email, including sign-up OTP codes, must be verified in SES. Open public sign-up needs SES production access before a live demo with unverified emails (blocker B1). |
 | App client | `ALLOW_USER_AUTH`, `ALLOW_USER_SRP_AUTH`, `ALLOW_REFRESH_TOKEN_AUTH`; no client secret (public clients); first-factor options `PASSWORD`, `EMAIL_OTP`. |
 
@@ -119,7 +119,7 @@ API GW authorizer (JWT) → handler → middleware:
 - **Patient sign-up:** email + password → Cognito emails a 6-digit code → confirm → the **PostConfirmation** trigger creates `USER#/ACCOUNT` and adds the user to `PATIENT` (idempotent; never adds `PATIENT` to an existing non-patient account; ignores forgot-password confirmations).
   - **Interrupted sign-up:** Cognito confirms the user *before* the trigger runs and does not reliably run it again after an error. The trigger therefore first marks the user `custom:origin = SELF_SIGN_UP`, then creates the account, then adds the group. If a later step fails, `POST /me/complete-sign-up` (its own Lambda) finishes the work after sign-in (API_SPEC §4.1).
   - **`custom:origin`** is `SELF_SIGN_UP` (written by the trigger) or `ADMIN_INVITE` (written in the same call that creates an invited user). The app client can neither read nor write it. A missing or unknown value is refused, so an invited doctor or admin whose setup failed can never become a patient.
-  - **Known limit:** if the trigger never ran, or could not write the marker and also failed later, the user stays without a role until an operator checks them (DEPLOYMENT §7).
+  - **Known limit:** if the trigger never ran, or could not write the marker and also failed later, the user stays without a role until an operator checks them (DEPLOYMENT §8).
   - IAM trade-off: the trigger's `AdminAddUserToGroup` and `AdminUpdateUserAttributes` permissions are scoped to `userpool/*` in this account and region, because referencing the pool ARN would create a circular template dependency (pool → trigger → pool).
 - **Sign-in:** password (SRP) **or** passwordless email OTP.
 - **Doctors:** created by an admin (`AdminCreateUser` invite + `AdminAddUserToGroup` + `ACCOUNT` and `DOCTOR#/PUBLIC` items in one transaction). Doctors use **both web and mobile**.
@@ -239,7 +239,7 @@ Client                     Backend                                     Razorpay
 - **SSE-S3** default encryption (D7).
 - Bucket policy denies non-TLS (`aws:SecureTransport=false`).
 - Versioning on; noncurrent versions expire after 30 days.
-- CORS allows only the web app's origin, methods `PUT`/`GET`.
+- CORS allows only the `AllowedOrigins` of the stage, methods `PUT`/`GET`.
 - Object keys look like `patients/{patientId}/reports/{reportId}.{pdf|jpg|png}`; the extension comes from the validated type, never from the client's file name. They contain no names or titles, and are not secrets.
 
 ## 9. Notifications and real-time (D4, D5)
@@ -247,7 +247,7 @@ Client                     Backend                                     Razorpay
 - Business code only writes data.
 - The DynamoDB Stream triggers `event-processor` (batch with retries; failures go to an SQS DLQ with an alarm). For appointment, payment, refund, prescription and share changes it:
   1. writes `NOTIF` items and their feed entries (in-app notification centre),
-  2. sends **SES** email with **no medical content** ("Your appointment status changed — open MEDICARE to view"),
+  2. sends **SES** email with **no medical content** ("Your appointment status changed — open CareLoop to view"),
   3. pushes `{type, id, status, version}` over the **API Gateway WebSocket** to the user's open connections,
   4. updates `STATS#DAILY` counters.
 - Clients refetch details over REST, so authorization stays in one place.
@@ -288,7 +288,7 @@ Client                     Backend                                     Razorpay
   - first download of a report
 - **Refund note:** an offline cancel is refunded according to the time it reaches the server. The app shows this warning when it queues the cancel.
 - **APK:** `eas build -p android --profile preview` (EAS cloud build, Expo account).
-- **Monorepo (resolved in Phase 0, risk R4):** Next.js 16.5 uses React 19.3.1 while Expo SDK 58 pins React 19.3.0, so `frontend-mobile` is a **standalone project** (own lockfile) rather than an npm workspace. It consumes `@medicare/shared` through a `file:` dependency; `metro.config.js` watches the shared folder and resolves its dependencies from the mobile app's own `node_modules`.
+- **Monorepo (resolved in Phase 0, risk R4):** Next.js 16.5 uses React 19.3.1 while Expo SDK 58 pins React 19.3.0, so `frontend-mobile` is a **standalone project** (own lockfile) rather than an npm workspace. It consumes `@careloop/shared` through a `file:` dependency; `metro.config.js` watches the shared folder and resolves its dependencies from the mobile app's own `node_modules`.
 
 ## 11. Web application (D3, D11)
 - Next.js App Router, TypeScript.
@@ -322,10 +322,10 @@ Client                     Backend                                     Razorpay
 ## 13. Environments and configuration
 | Env | Stack | Notes |
 |---|---|---|
-| `dev` | `medicare-dev` | SES sandbox, Razorpay test keys |
-| `demo` | `medicare-demo` | Same template, different parameters |
+| `dev` | `careloop-dev` | SES sandbox, Razorpay test keys |
+| `demo` | `careloop-demo` | Same template, different parameters |
 
-- Region **ap-south-1**.
+- Region **ap-southeast-2** (Sydney; D1). Medical data is therefore stored in Australia.
 - SAM parameters → Lambda environment variables (table, bucket, allowed origins, `BOOKING_LEAD_MINUTES`, `HOLD_MINUTES=10`). Secrets are fetched at runtime.
 - Web: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, `NEXT_PUBLIC_USER_POOL_ID`, `NEXT_PUBLIC_USER_POOL_CLIENT_ID`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`.
 - Mobile: the same public values via `app.config.ts` → `extra`.
@@ -340,7 +340,7 @@ Client                     Backend                                     Razorpay
 
 ## 15. Deployment and CI (D14)
 - `infra/template.yaml` (AWS SAM) defines all resources.
-- Build and deploy: `npm run build -w @medicare/backend` (esbuild bundles each Lambda, inlining `@medicare/shared`) → `sam validate --lint` → `sam build` → `sam deploy --config-env dev`. **Manual deploys only, and only after approval.** Step-by-step: `docs/DEPLOYMENT.md`.
+- Build and deploy: `npm run build -w @careloop/backend` (esbuild bundles each Lambda, inlining `@careloop/shared`) → `sam validate --lint` → `sam build` → `sam deploy --config-env dev`. **Manual deploys only, and only after approval.** Step-by-step: `docs/DEPLOYMENT.md`.
 - **GitHub Actions** on push/PR runs lint, typecheck and unit tests for all workspaces, plus Playwright against a local web build with a mocked API. No automatic deployment.
 
 ## 16. Key trade-offs (for the evaluation)

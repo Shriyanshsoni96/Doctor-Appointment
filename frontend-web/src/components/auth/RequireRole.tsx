@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 import { CompleteSignUp } from '@/components/auth/CompleteSignUp';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { HOME_FOR_ROLE } from '@/lib/auth/roles';

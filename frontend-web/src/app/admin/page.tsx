@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DashboardPlaceholder } from '@/components/layout/DashboardPlaceholder';
 
-export const metadata: Metadata = { title: 'Admin dashboard · MEDICARE' };
+export const metadata: Metadata = { title: 'Admin dashboard · CareLoop' };
 
 export default function AdminHome() {
   return (

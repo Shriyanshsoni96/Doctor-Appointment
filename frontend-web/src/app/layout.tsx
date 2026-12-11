@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'MEDICARE',
+  title: 'CareLoop',
   description: 'Doctor appointment and medical report management',
 };
 

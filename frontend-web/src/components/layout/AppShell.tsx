@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 import { RequireRole } from '@/components/auth/RequireRole';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -49,7 +49,7 @@ function Header() {
           href={role ? HOME_FOR_ROLE[role] : '/'}
           className="font-semibold tracking-widest text-teal-700 dark:text-teal-400"
         >
-          MEDICARE
+          CareLoop
         </Link>
         {role ? (
           <span className="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-950 dark:text-teal-200">

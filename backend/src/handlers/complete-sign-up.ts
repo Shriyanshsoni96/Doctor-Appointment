@@ -1,4 +1,4 @@
-import { completeSignUpRequestSchema } from '@medicare/shared';
+import { completeSignUpRequestSchema } from '@careloop/shared';
 import { AccountService } from '../domain/account-service.js';
 import { toAccountDto } from '../dto/account.js';
 import { CognitoIdentityProvider, type IdentityProvider } from '../integrations/cognito.js';

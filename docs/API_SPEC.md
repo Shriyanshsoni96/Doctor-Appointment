@@ -1,4 +1,4 @@
-# MEDICARE — API Specification (v1)
+# CareLoop — API Specification (v1)
 
 > Status: **APPROVED IN PRINCIPLE — revision 2** (2026-12-06). The types below are the contract; they will become zod schemas in `packages/shared`. Business rules referenced here are defined in `DATABASE.md §6–§9`.
 
@@ -6,8 +6,8 @@
 
 | Item | Rule |
 |---|---|
-| Base URL | `https://{apiId}.execute-api.ap-south-1.amazonaws.com/{stage}` |
-| WebSocket | `wss://{wsApiId}.execute-api.ap-south-1.amazonaws.com/{stage}` |
+| Base URL | `https://{apiId}.execute-api.ap-southeast-2.amazonaws.com/{stage}` |
+| WebSocket | `wss://{wsApiId}.execute-api.ap-southeast-2.amazonaws.com/{stage}` |
 | Auth | `Authorization: Bearer <Cognito ID token>` on every endpoint except those marked **Public** |
 | Content type | `application/json; charset=utf-8` |
 | Time | ISO-8601 UTC (`2026-12-10T04:30:00Z`); dates `YYYY-MM-DD`; weekly schedule times are IST local `HH:mm` |
@@ -177,7 +177,7 @@ Errors: `409 SLOT_UNAVAILABLE`; `422 BUSINESS_RULE_VIOLATION` (slot in the past 
           rule: "UNPAID"|"NOT_ACCEPTED"|"PATIENT_24H_PLUS"|"PATIENT_UNDER_24H"|"PATIENT_AFTER_START"|"DOCTOR"|"ADMIN",
           computedAt: ISODateTime } }
 ```
-The quote is informational; the actual refund is recomputed when `cancel` is processed. `NOT_ACCEPTED` = patient cancels a paid REQUESTED appointment → 100 % (decision B3). Rule codes: `REFUND_RULES` in `@medicare/shared`.
+The quote is informational; the actual refund is recomputed when `cancel` is processed. `NOT_ACCEPTED` = patient cancels a paid REQUESTED appointment → 100 % (decision B3). Rule codes: `REFUND_RULES` in `@careloop/shared`.
 
 Action bodies:
 ```ts
@@ -360,7 +360,7 @@ AuditLog = { id, at, actorId, actorRole, action /* e.g. APPOINTMENT_ACCEPTED, RE
 ```
 
 ## 5. WebSocket (real-time, D4)
-- Connect to `wss://…/{stage}` with header `Sec-WebSocket-Protocol: medicare.v1, <ID token>`; the `$connect` authorizer verifies the JWT (`aws-jwt-verify`) and the server echoes `medicare.v1`. Token is not placed in the URL (keeps it out of logs).
+- Connect to `wss://…/{stage}` with header `Sec-WebSocket-Protocol: careloop.v1, <ID token>`; the `$connect` authorizer verifies the JWT (`aws-jwt-verify`) and the server echoes `careloop.v1`. Token is not placed in the URL (keeps it out of logs).
 - Client → server: `{"action":"ping"}` every 5 minutes.
 - Server → client (IDs and status only; details refetched via REST):
 ```json

@@ -4,7 +4,7 @@ const PORT = 3100;
 
 /**
  * End-to-end tests run against a production build (`next build && next start`).
- * Locally: `npx playwright install chromium` once, then `npm run test:e2e -w @medicare/web`.
+ * Locally: `npx playwright install chromium` once, then `npm run test:e2e -w @careloop/web`.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -27,8 +27,8 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_API_URL: 'https://api.e2e.invalid/dev',
       NEXT_PUBLIC_WS_URL: 'wss://ws.e2e.invalid/dev',
-      NEXT_PUBLIC_AWS_REGION: 'ap-south-1',
-      NEXT_PUBLIC_USER_POOL_ID: 'ap-south-1_E2eTest01',
+      NEXT_PUBLIC_AWS_REGION: 'ap-southeast-2',
+      NEXT_PUBLIC_USER_POOL_ID: 'ap-southeast-2_E2eTest01',
       NEXT_PUBLIC_USER_POOL_CLIENT_ID: 'e2eclientid',
     },
   },

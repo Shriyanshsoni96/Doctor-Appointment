@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { buildCsp } from './src/lib/csp';
+import { DEFAULT_REGION, regionFromUserPoolId } from './src/lib/region';
 
 /**
  * Security headers for every route (ARCHITECTURE §11–12). The CSP is derived from the
@@ -8,7 +9,11 @@ import { buildCsp } from './src/lib/csp';
 const csp = buildCsp({
   apiUrl: process.env.NEXT_PUBLIC_API_URL,
   wsUrl: process.env.NEXT_PUBLIC_WS_URL,
-  region: process.env.NEXT_PUBLIC_AWS_REGION ?? 'ap-south-1',
+  // Taken from the pool id first: a mismatched region would make the CSP block sign-in.
+  region:
+    regionFromUserPoolId(process.env.NEXT_PUBLIC_USER_POOL_ID) ??
+    process.env.NEXT_PUBLIC_AWS_REGION ??
+    DEFAULT_REGION,
   dev: process.env.NODE_ENV !== 'production',
 });
 

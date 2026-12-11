@@ -20,7 +20,7 @@ const optionalString = z
 
 const dataShape = {
   STAGE: z.enum(['local', 'test', 'dev', 'demo']).default('local'),
-  AWS_REGION: z.string().min(1).default('ap-south-1'),
+  AWS_REGION: z.string().min(1).default('ap-southeast-2'),
   TABLE_NAME: optionalString,
 };
 
@@ -89,7 +89,7 @@ function parseOrThrow<S extends z.ZodType>(schema: S, env: NodeJS.ProcessEnv): z
 }
 
 const tableNameFor = (stage: Stage, tableName: string | undefined) =>
-  tableName ?? `medicare-${stage}`;
+  tableName ?? `careloop-${stage}`;
 
 export function loadDataConfig(env: NodeJS.ProcessEnv = process.env): DataConfig {
   const e = parseOrThrow(dataEnvSchema, env);

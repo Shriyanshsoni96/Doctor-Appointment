@@ -1,4 +1,4 @@
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 import { keys } from './keys.js';
 
 /**

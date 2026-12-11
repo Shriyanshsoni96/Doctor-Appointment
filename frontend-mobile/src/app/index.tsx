@@ -6,7 +6,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <Text accessibilityRole="header" style={styles.title}>
-        MEDICARE
+        CareLoop
       </Text>
       <Text style={styles.subtitle}>Doctor appointments and medical reports</Text>
       <RoleSummary />

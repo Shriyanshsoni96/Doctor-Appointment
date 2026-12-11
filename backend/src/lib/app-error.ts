@@ -1,4 +1,4 @@
-import { httpStatusFor, type ErrorCode, type ErrorDetail } from '@medicare/shared';
+import { httpStatusFor, type ErrorCode, type ErrorDetail } from '@careloop/shared';
 
 /**
  * The only error type domain code should throw on purpose.

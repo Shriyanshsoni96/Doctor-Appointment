@@ -1,4 +1,4 @@
-import { ROLES, updateMeRequestSchema } from '@medicare/shared';
+import { ROLES, updateMeRequestSchema } from '@careloop/shared';
 import { AccountService } from '../domain/account-service.js';
 import { toAccountDto } from '../dto/account.js';
 import { getDocumentClient } from '../lib/aws.js';

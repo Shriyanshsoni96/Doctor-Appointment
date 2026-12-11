@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------
-# MEDICARE — Git ignore rules
+# CareLoop — Git ignore rules
 # Never commit dependencies, build output, local secrets or caches.
 # ---------------------------------------------------------------
 

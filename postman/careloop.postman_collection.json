@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "MEDICARE API",
-    "description": "Skeleton collection for the MEDICARE REST API (docs/API_SPEC.md). Folders mirror the API sections; requests are added as each phase is implemented. Authentication: set `idToken` in the environment (Cognito ID token). Mutating POSTs send a fresh `Idempotency-Key` via the {{$guid}} dynamic variable. Never commit tokens.",
+    "name": "CareLoop API",
+    "description": "Skeleton collection for the CareLoop REST API (docs/API_SPEC.md). Folders mirror the API sections; requests are added as each phase is implemented. Authentication: set `idToken` in the environment (Cognito ID token). Mutating POSTs send a fresh `Idempotency-Key` via the {{$guid}} dynamic variable. Never commit tokens.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

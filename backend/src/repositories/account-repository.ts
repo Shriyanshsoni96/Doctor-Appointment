@@ -4,7 +4,7 @@ import {
   TransactWriteCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
-import type { AccountStatus, Gender, Role } from '@medicare/shared';
+import type { AccountStatus, Gender, Role } from '@careloop/shared';
 import { newId } from '../lib/ids.js';
 import type { AccountStatusLookup } from '../middleware/auth.js';
 import { buildAuditItem, buildFeedItem, type WriteContext } from './audit-feed.js';

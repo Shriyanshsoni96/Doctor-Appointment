@@ -1,4 +1,4 @@
-import { ROLES, type Role } from '@medicare/shared';
+import { ROLES, type Role } from '@careloop/shared';
 
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
   ADMIN: 'Manage doctors, patients, analytics and audit logs',
@@ -6,7 +6,7 @@ const ROLE_DESCRIPTIONS: Record<Role, string> = {
   PATIENT: 'Book appointments, pay, upload reports and view prescriptions',
 };
 
-/** Lists the platform roles. Imports from @medicare/shared to prove the shared package wiring. */
+/** Lists the platform roles. Imports from @careloop/shared to prove the shared package wiring. */
 export function RoleList() {
   return (
     <ul aria-label="Supported roles" className="grid gap-3 sm:grid-cols-3">

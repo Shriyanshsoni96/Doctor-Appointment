@@ -23,13 +23,13 @@ const cognito = mockClient(CognitoIdentityProviderClient);
 
 const handler = createCompleteSignUpHandler({
   accounts: new AccountRepository(
-    DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-south-1' })),
-    'medicare-test',
+    DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-southeast-2' })),
+    'careloop-test',
   ),
   identity: new CognitoIdentityProvider(
-    new CognitoIdentityProviderClient({ region: 'ap-south-1' }),
+    new CognitoIdentityProviderClient({ region: 'ap-southeast-2' }),
   ),
-  userPoolId: 'ap-south-1_TestPool',
+  userPoolId: 'ap-southeast-2_TestPool',
   clock: fixedClock('2026-12-10T10:00:00.000Z'),
 });
 
@@ -93,7 +93,7 @@ describe('POST /me/complete-sign-up', () => {
     });
     expect(
       cognito.commandCalls(AdminAddUserToGroupCommand).map((call) => call.args[0].input),
-    ).toEqual([{ UserPoolId: 'ap-south-1_TestPool', Username: 'uname', GroupName: 'PATIENT' }]);
+    ).toEqual([{ UserPoolId: 'ap-southeast-2_TestPool', Username: 'uname', GroupName: 'PATIENT' }]);
     // The endpoint reads the origin but never writes it.
     expect(cognito.commandCalls(AdminUpdateUserAttributesCommand)).toHaveLength(0);
   });
@@ -172,10 +172,10 @@ describe('infra/template.yaml', () => {
 describe('complete-sign-up Lambda entry point', () => {
   it('requires the user pool id, then wires the real clients from configuration', async () => {
     expect(() => lambdaEntry(request(), lambdaContext)).toThrow(/COGNITO_USER_POOL_ID/);
-    getConfig().userPoolId = 'ap-south-1_Env';
+    getConfig().userPoolId = 'ap-southeast-2_Env';
     expect((await lambdaEntry(request(), lambdaContext)).statusCode).toBe(200);
     expect(cognito.commandCalls(AdminGetUserCommand)[0]?.args[0].input.UserPoolId).toBe(
-      'ap-south-1_Env',
+      'ap-southeast-2_Env',
     );
   });
 });

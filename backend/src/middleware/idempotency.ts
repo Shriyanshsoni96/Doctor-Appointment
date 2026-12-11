@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda';
-import { idempotencyKeySchema } from '@medicare/shared';
+import { idempotencyKeySchema } from '@careloop/shared';
 import { AppError, validationError } from '../lib/app-error.js';
 import { getHeader } from '../lib/http.js';
 

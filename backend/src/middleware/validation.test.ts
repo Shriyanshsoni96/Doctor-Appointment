@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { paginationQuerySchema, updateMeRequestSchema } from '@medicare/shared';
+import { paginationQuerySchema, updateMeRequestSchema } from '@careloop/shared';
 import { AppError } from '../lib/app-error.js';
 import { parseJsonBody, parsePathParams, parseQuery } from './validation.js';
 

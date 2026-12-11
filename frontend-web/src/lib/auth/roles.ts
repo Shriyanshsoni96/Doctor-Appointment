@@ -1,4 +1,4 @@
-import { isRole, type Role } from '@medicare/shared';
+import { isRole, type Role } from '@careloop/shared';
 
 /** Landing page per role after sign-in. */
 export const HOME_FOR_ROLE: Record<Role, string> = {
@@ -8,7 +8,7 @@ export const HOME_FOR_ROLE: Record<Role, string> = {
 };
 
 /**
- * Same rule as the backend (middleware/auth.ts): exactly one MEDICARE role group.
+ * Same rule as the backend (middleware/auth.ts): exactly one CareLoop role group.
  * UI only — the API enforces roles on every request.
  */
 export function roleFromGroups(groups: unknown): Role | null {

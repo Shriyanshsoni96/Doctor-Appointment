@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
-import { ApiClient } from '@medicare/shared';
+import { ApiClient } from '@careloop/shared';
 import { ApiProvider } from '@/lib/api/ApiProvider';
 import type { AuthClient, Session } from '@/lib/auth/auth-client';
 import { AuthProvider } from '@/lib/auth/AuthProvider';

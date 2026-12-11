@@ -6,7 +6,7 @@ import {
   type CompleteSignUpRequest,
   type Role,
   type UpdateMeRequest,
-} from '@medicare/shared';
+} from '@careloop/shared';
 import { AppError, forbidden, notFound, validationError } from '../lib/app-error.js';
 import type { Clock } from '../lib/clock.js';
 import { logger } from '../lib/logger.js';

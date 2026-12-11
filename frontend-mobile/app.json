@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "MEDICARE",
-    "slug": "medicare",
+    "name": "CareLoop",
+    "slug": "careloop",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -22,6 +22,6 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": ["expo-router"],
-    "scheme": "medicare"
+    "scheme": "careloop"
   }
 }

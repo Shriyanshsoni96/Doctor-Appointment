@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { ROLES, type Role } from '@medicare/shared';
+import { ROLES, type Role } from '@careloop/shared';
 
 /** Approved decision D3: Patient and Doctor use the mobile app; Admin is web-only. */
 export const MOBILE_ROLES: readonly Role[] = ROLES.filter((role) => role !== 'ADMIN');

@@ -11,7 +11,7 @@ import { AccountRepository, type AccountRecord } from './account-repository.js';
 import { buildAuditItem, buildFeedItem, type WriteContext } from './audit-feed.js';
 import { keys } from './keys.js';
 
-const TABLE = 'medicare-test';
+const TABLE = 'careloop-test';
 const AT = '2026-12-06T10:00:00.000Z';
 
 const account: AccountRecord = {
@@ -153,7 +153,7 @@ describe('audit and feed items', () => {
 
 describe('AccountRepository', () => {
   const ddb = mockClient(DynamoDBDocumentClient);
-  const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-south-1' }));
+  const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-southeast-2' }));
   let repo: AccountRepository;
 
   beforeEach(() => {

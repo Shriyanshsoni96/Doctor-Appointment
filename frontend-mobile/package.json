@@ -1,5 +1,5 @@
 {
-  "name": "@medicare/mobile",
+  "name": "@careloop/mobile",
   "version": "0.1.0",
   "private": true,
   "main": "expo-router/entry",
@@ -14,7 +14,7 @@
     "export:android": "expo export --platform android"
   },
   "dependencies": {
-    "@medicare/shared": "file:../packages/shared",
+    "@careloop/shared": "file:../packages/shared",
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",

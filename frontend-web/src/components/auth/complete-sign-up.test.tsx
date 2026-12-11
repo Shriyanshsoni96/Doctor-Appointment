@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 import {
   API_URL,
   authError,

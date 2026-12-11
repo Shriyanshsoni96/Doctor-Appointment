@@ -1,6 +1,6 @@
 import type { PostConfirmationTriggerEvent } from 'aws-lambda';
 import { z } from 'zod';
-import { userIdSchema } from '@medicare/shared';
+import { userIdSchema } from '@careloop/shared';
 import { AccountService } from '../domain/account-service.js';
 import {
   CognitoIdentityProvider,

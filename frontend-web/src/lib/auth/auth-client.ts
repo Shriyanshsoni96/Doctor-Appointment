@@ -1,4 +1,4 @@
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 
 /**
  * What the UI needs from authentication. The Amplify implementation lives in
@@ -28,7 +28,7 @@ export interface SignUpInput {
 export interface Session {
   userId: string;
   email: string | undefined;
-  /** Exactly one MEDICARE role group, else null (the API would reject the token too). */
+  /** Exactly one CareLoop role group, else null (the API would reject the token too). */
   role: Role | null;
 }
 

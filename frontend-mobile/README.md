@@ -1,11 +1,11 @@
-# @medicare/mobile
+# @careloop/mobile
 
 Expo SDK 58 (React Native 0.88, expo-router, TypeScript) app for **Patients and Doctors** (Admin is web-only).
 
 ## Why this folder is not an npm workspace
 
 It has its own `package.json` and `package-lock.json`, so React Native's React version (19.3.0, pinned by
-Expo SDK 58) never conflicts with the web app's React (19.3.1). It consumes `@medicare/shared` through
+Expo SDK 58) never conflicts with the web app's React (19.3.1). It consumes `@careloop/shared` through
 `"file:../packages/shared"`; `metro.config.js` watches that folder and resolves its dependencies (zod)
 from this app's `node_modules`.
 

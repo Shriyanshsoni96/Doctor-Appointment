@@ -1,11 +1,11 @@
-# MEDICARE — Product Requirements Document (PRD)
+# CareLoop — Product Requirements Document (PRD)
 
 > Status: **APPROVED IN PRINCIPLE — revision 2**. Nothing here is implemented yet.
 > Last updated: 2026-12-06 (rev 2: approved decisions D1–D15 applied; lifecycle and refund policy updated)
 
 ## 1. Summary
 
-MEDICARE is a doctor appointment and medical report management SaaS. Patients find doctors, book and pay for appointments, upload medical reports (PDF, JPG or PNG), and receive prescriptions. Doctors manage availability, accept/reject requests, view reports patients have shared with them, and write prescriptions. Admins manage users, monitor operations and view analytics and audit logs.
+CareLoop is a doctor appointment and medical report management SaaS. Patients find doctors, book and pay for appointments, upload medical reports (PDF, JPG or PNG), and receive prescriptions. Doctors manage availability, accept/reject requests, view reports patients have shared with them, and write prescriptions. Admins manage users, monitor operations and view analytics and audit logs.
 
 Two clients — a **Next.js web app** and a **React Native (Expo) mobile app** — use **one AWS backend** (Cognito, API Gateway, Lambda, DynamoDB, S3).
 

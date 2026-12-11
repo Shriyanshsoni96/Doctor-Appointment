@@ -9,7 +9,7 @@ import {
   type AttributeType,
   type CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { isRole, type Role } from '@medicare/shared';
+import { isRole, type Role } from '@careloop/shared';
 
 /**
  * How a Cognito user was created, stored in the `custom:origin` attribute. Only the backend can
@@ -39,7 +39,7 @@ export interface IdentityProvider {
   setOrigin(userPoolId: string, username: string, origin: UserOrigin): Promise<void>;
   /** Null when the user no longer exists. */
   getUser(userPoolId: string, username: string): Promise<IdentityUser | null>;
-  /** The MEDICARE role groups the user is in right now. */
+  /** The CareLoop role groups the user is in right now. */
   listRoles(userPoolId: string, username: string): Promise<Role[]>;
   /** Creates an invited user (Cognito emails a temporary password) or returns the existing one. */
   createOrGetUser(

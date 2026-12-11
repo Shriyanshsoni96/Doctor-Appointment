@@ -16,7 +16,7 @@ import { createUsersHandler, handler as lambdaEntry } from './users.js';
 
 const NOW = '2026-12-06T10:00:00.000Z';
 const ddb = mockClient(DynamoDBDocumentClient);
-const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-south-1' }));
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-southeast-2' }));
 
 function storedAccount(userId: string, role: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -42,7 +42,7 @@ function storedAccount(userId: string, role: string, overrides: Record<string, u
 }
 
 const handler = createUsersHandler({
-  accounts: new AccountRepository(client, 'medicare-test'),
+  accounts: new AccountRepository(client, 'careloop-test'),
   clock: fixedClock(NOW),
 });
 
@@ -96,7 +96,7 @@ describe('GET /me', () => {
     // Reads use the caller id from the token — and only that key.
     for (const call of ddb.commandCalls(GetCommand)) {
       expect(call.args[0].input).toEqual({
-        TableName: 'medicare-test',
+        TableName: 'careloop-test',
         Key: { PK: `USER#${sub}`, SK: 'ACCOUNT' },
         ConsistentRead: true,
       });
@@ -296,7 +296,7 @@ describe('router', () => {
 });
 
 describe('Lambda entry point', () => {
-  it('wires the real repository from configuration (table medicare-{stage})', async () => {
+  it('wires the real repository from configuration (table careloop-{stage})', async () => {
     ddb.on(GetCommand).resolves({
       Item: storedAccount(PATIENT_SUB, 'PATIENT', {
         dateOfBirth: '1990-05-01',
@@ -309,6 +309,6 @@ describe('Lambda entry point', () => {
       dateOfBirth: '1990-05-01',
       phone: '+919812345678',
     });
-    expect(ddb.commandCalls(GetCommand)[0]?.args[0].input.TableName).toBe('medicare-local');
+    expect(ddb.commandCalls(GetCommand)[0]?.args[0].input.TableName).toBe('careloop-local');
   });
 });

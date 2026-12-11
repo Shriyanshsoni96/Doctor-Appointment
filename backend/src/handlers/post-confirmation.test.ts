@@ -23,11 +23,11 @@ import { createPostConfirmationHandler, handler as lambdaEntry } from './post-co
 const NOW = '2026-12-06T10:00:00.000Z';
 const ddb = mockClient(DynamoDBDocumentClient);
 const cognito = mockClient(CognitoIdentityProviderClient);
-const docClient = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-south-1' }));
-const cognitoClient = new CognitoIdentityProviderClient({ region: 'ap-south-1' });
+const docClient = DynamoDBDocumentClient.from(new DynamoDBClient({ region: 'ap-southeast-2' }));
+const cognitoClient = new CognitoIdentityProviderClient({ region: 'ap-southeast-2' });
 
 const handler = createPostConfirmationHandler({
-  accounts: new AccountRepository(docClient, 'medicare-test'),
+  accounts: new AccountRepository(docClient, 'careloop-test'),
   identity: new CognitoIdentityProvider(cognitoClient),
   clock: fixedClock(NOW),
 });
@@ -38,8 +38,8 @@ function triggerEvent(
 ): PostConfirmationTriggerEvent {
   return {
     version: '1',
-    region: 'ap-south-1',
-    userPoolId: 'ap-south-1_TestPool',
+    region: 'ap-southeast-2',
+    userPoolId: 'ap-southeast-2_TestPool',
     userName: 'cognito-user-name',
     triggerSource: 'PostConfirmation_ConfirmSignUp',
     callerContext: { awsSdkVersion: '3', clientId: 'client' },
@@ -90,7 +90,7 @@ describe('PostConfirmation trigger', () => {
     expect(items[2]?.Put?.Item).toMatchObject({ PK: `FEED#${PATIENT_SUB}` });
 
     expect(cognito.commandCalls(AdminAddUserToGroupCommand)[0]?.args[0].input).toEqual({
-      UserPoolId: 'ap-south-1_TestPool',
+      UserPoolId: 'ap-southeast-2_TestPool',
       Username: 'cognito-user-name',
       GroupName: 'PATIENT',
     });
@@ -123,7 +123,7 @@ describe('PostConfirmation trigger', () => {
     ddb.on(GetCommand).rejects(new Error('dynamodb down'));
     await expect(handler(triggerEvent())).rejects.toThrow('dynamodb down');
     expect(cognito.commandCalls(AdminUpdateUserAttributesCommand)[0]?.args[0].input).toEqual({
-      UserPoolId: 'ap-south-1_TestPool',
+      UserPoolId: 'ap-southeast-2_TestPool',
       Username: 'cognito-user-name',
       UserAttributes: [{ Name: 'custom:origin', Value: 'SELF_SIGN_UP' }],
     });
@@ -274,8 +274,8 @@ describe('CognitoIdentityProvider lookups', () => {
 
 describe('AWS client factories', () => {
   it('reuse one client per container', () => {
-    expect(getDocumentClient('ap-south-1')).toBe(getDocumentClient('ap-south-1'));
-    expect(getCognitoClient('ap-south-1')).toBe(getCognitoClient('ap-south-1'));
+    expect(getDocumentClient('ap-southeast-2')).toBe(getDocumentClient('ap-southeast-2'));
+    expect(getCognitoClient('ap-southeast-2')).toBe(getCognitoClient('ap-southeast-2'));
   });
 });
 
@@ -285,7 +285,7 @@ describe('PostConfirmation Lambda entry point', () => {
     ddb.on(TransactWriteCommand).resolves({});
     cognito.on(AdminAddUserToGroupCommand).resolves({});
     await lambdaEntry(triggerEvent());
-    expect(ddb.commandCalls(GetCommand)[0]?.args[0].input.TableName).toBe('medicare-local');
+    expect(ddb.commandCalls(GetCommand)[0]?.args[0].input.TableName).toBe('careloop-local');
     expect(cognito.commandCalls(AdminAddUserToGroupCommand)).toHaveLength(1);
   });
 });

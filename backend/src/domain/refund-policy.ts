@@ -1,4 +1,4 @@
-import type { AppointmentStatus, RefundRule, Role } from '@medicare/shared';
+import type { AppointmentStatus, RefundRule, Role } from '@careloop/shared';
 
 /**
  * Refund policy for cancellations (D9 + B3, docs/DATABASE.md §6.1).

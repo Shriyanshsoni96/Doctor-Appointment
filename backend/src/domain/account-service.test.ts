@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Role } from '@medicare/shared';
+import type { Role } from '@careloop/shared';
 import { DOCTOR_SUB, PATIENT_SUB } from '../../test-utils/events.js';
 import { AppError } from '../lib/app-error.js';
 import { fixedClock } from '../lib/clock.js';
@@ -225,7 +225,7 @@ describe('AccountService', () => {
 
   describe('onSignUpConfirmed', () => {
     const input = {
-      userPoolId: 'ap-south-1_pool',
+      userPoolId: 'ap-southeast-2_pool',
       username: 'cognito-username',
       userId: PATIENT_SUB,
       email: 'New.User@Example.com',
@@ -252,7 +252,7 @@ describe('AccountService', () => {
       });
       expect(store.writes[0]?.ctx.actorRole).toBe('SYSTEM');
       expect(identity.addUserToGroup).toHaveBeenCalledWith(
-        'ap-south-1_pool',
+        'ap-southeast-2_pool',
         'cognito-username',
         'PATIENT',
       );
@@ -304,7 +304,7 @@ describe('AccountService', () => {
       vi.spyOn(store, 'getAccount').mockRejectedValueOnce(new Error('dynamodb down'));
       await expect(service.onSignUpConfirmed(input)).rejects.toThrow('dynamodb down');
       expect(identity.setOrigin).toHaveBeenCalledWith(
-        'ap-south-1_pool',
+        'ap-southeast-2_pool',
         'cognito-username',
         'SELF_SIGN_UP',
       );
@@ -523,7 +523,7 @@ describe('AccountService', () => {
   });
 
   describe('seedAdmin', () => {
-    const input = { userPoolId: 'ap-south-1_pool', email: 'Admin@Example.com', name: 'Admin' };
+    const input = { userPoolId: 'ap-southeast-2_pool', email: 'Admin@Example.com', name: 'Admin' };
 
     it('creates the ADMIN account and adds the ADMIN group', async () => {
       const identity = fakeIdentity();
@@ -534,7 +534,7 @@ describe('AccountService', () => {
         email: 'admin@example.com',
       });
       expect(identity.addUserToGroup).toHaveBeenCalledWith(
-        'ap-south-1_pool',
+        'ap-southeast-2_pool',
         'admin@example.com',
         'ADMIN',
       );

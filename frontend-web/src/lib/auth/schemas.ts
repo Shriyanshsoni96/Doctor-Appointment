@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { emailSchema, personNameSchema, phoneSchema } from '@medicare/shared';
+import { emailSchema, personNameSchema, phoneSchema } from '@careloop/shared';
 
 /**
  * Form schemas for instant feedback. Cognito is authoritative (its password policy is in

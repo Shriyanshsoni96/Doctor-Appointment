@@ -1,5 +1,5 @@
 import type { APIGatewayProxyResult } from 'aws-lambda';
-import type { ApiErrorBody } from '@medicare/shared';
+import type { ApiErrorBody } from '@careloop/shared';
 import { AppError } from '../lib/app-error.js';
 import { jsonResponse } from '../lib/http.js';
 import { logger } from '../lib/logger.js';

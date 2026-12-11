@@ -9,7 +9,7 @@ import {
   personNameSchema,
   type Account,
   type CompleteSignUpRequest,
-} from '@medicare/shared';
+} from '@careloop/shared';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';

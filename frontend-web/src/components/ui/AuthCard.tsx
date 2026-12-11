@@ -9,7 +9,7 @@ export function AuthCard({ title, children }: { title: string; children: React.R
           href="/"
           className="text-sm font-semibold tracking-widest text-teal-700 dark:text-teal-400"
         >
-          MEDICARE
+          CareLoop
         </Link>
         <h1 className="text-2xl font-semibold">{title}</h1>
         {children}

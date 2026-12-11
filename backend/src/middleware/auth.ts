@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda';
-import { isRole, userIdSchema, type AccountStatus, type Role } from '@medicare/shared';
+import { isRole, userIdSchema, type AccountStatus, type Role } from '@careloop/shared';
 import { AppError, forbidden, unauthenticated } from '../lib/app-error.js';
 
 /**
